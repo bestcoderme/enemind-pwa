@@ -194,6 +194,48 @@ async function handleAction(action: string, payload: Record<string, unknown>, im
     return data;
   }
 
+
+  if (action === "tasks.list") {
+    const { data, error } = await supabase.from("work_tasks").select("*").order("created_at", { ascending: false });
+    if (error) throw new HttpError(502, error.message);
+    return { tasks: data ?? [] };
+  }
+
+  if (action === "tasks.save") {
+    const id = payload.id ? cleanText(payload.id, "Task ID", 100, true) : "";
+    const title = cleanText(payload.title, "Task title", 180, true);
+    const work_type = cleanText(payload.work_type, "Work type", 40, true);
+    const description = cleanText(payload.description, "Description", 5000, true);
+    const instructions = cleanText(payload.instructions, "Instructions", 12000);
+    const deliverable = cleanText(payload.deliverable, "Deliverable", 1000);
+    const currency = cleanText(payload.currency || "KES", "Currency", 3, true);
+    const status = cleanText(payload.status || "draft", "Status", 20, true);
+    const pay_amount = Number(payload.pay_amount ?? 0);
+    const estimated_minutes = payload.estimated_minutes === "" || payload.estimated_minutes == null ? null : Number(payload.estimated_minutes);
+    const deadline = payload.deadline ? new Date(String(payload.deadline)) : null;
+    if (!new Set(["Google Sheets","Data Entry","Data Cleaning","Research","Python","Other"]).has(work_type)) throw new HttpError(400, "Choose a valid work type.");
+    if (!Number.isFinite(pay_amount) || pay_amount < 0 || pay_amount > 1000000000) throw new HttpError(400, "Enter a valid payment amount.");
+    if (!new Set(["KES","USD"]).has(currency)) throw new HttpError(400, "Currency must be KES or USD.");
+    if (!new Set(["draft","published","paused","closed"]).has(status)) throw new HttpError(400, "Invalid task status.");
+    if (estimated_minutes !== null && (!Number.isInteger(estimated_minutes) || estimated_minutes < 1)) throw new HttpError(400, "Estimated minutes must be a positive whole number.");
+    if (deadline && Number.isNaN(deadline.getTime())) throw new HttpError(400, "Enter a valid deadline.");
+    const record = { title, work_type, description, instructions, deliverable, pay_amount, currency, estimated_minutes, deadline: deadline?.toISOString() ?? null, status, updated_at: new Date().toISOString() };
+    const result = id
+      ? await supabase.from("work_tasks").update(record).eq("id", id).select().single()
+      : await supabase.from("work_tasks").insert({ ...record, created_by: ADMIN_EMAIL }).select().single();
+    if (result.error) throw new HttpError(502, result.error.message);
+    return result.data;
+  }
+
+  if (action === "tasks.status") {
+    const id = cleanText(payload.id, "Task ID", 100, true);
+    const status = cleanText(payload.status, "Status", 20, true);
+    if (!new Set(["draft","published","paused","closed"]).has(status)) throw new HttpError(400, "Invalid task status.");
+    const { data, error } = await supabase.from("work_tasks").update({ status, updated_at: new Date().toISOString() }).eq("id", id).select().single();
+    if (error) throw new HttpError(502, error.message);
+    return data;
+  }
+
   throw new HttpError(400, "Unknown admin action.");
 }
 
