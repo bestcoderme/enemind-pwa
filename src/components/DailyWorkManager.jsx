@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { adminApi } from "../services/adminApi";
 import { Plus, RefreshCw, Search, Pencil, X, ClipboardList, CalendarClock } from "lucide-react";
 
-const EMPTY = { title:"", work_type:"Google Sheets", description:"", instructions:"", deliverable:"", pay_amount:"0", currency:"KES", estimated_minutes:"", deadline:"", status:"draft" };
+const EMPTY = { title:"", work_type:"Google Sheets", description:"", instructions:"", deliverable:"", pay_amount:"0", currency:"KES", estimated_minutes:"", deadline:"", required_level:"1", worker_slots:"", status:"draft" };
 const TYPES = ["Google Sheets","Data Entry","Data Cleaning","Research","Python","Other"];
 const STATUSES = ["draft","published","paused","closed"];
 
@@ -29,7 +29,7 @@ export default function DailyWorkManager() {
   function startEdit(task) {
     setEditing(task.id);
     setShowForm(true);
-    setForm({ title:task.title, work_type:task.work_type, description:task.description, instructions:task.instructions || "", deliverable:task.deliverable || "", pay_amount:String(task.pay_amount ?? 0), currency:task.currency || "KES", estimated_minutes:task.estimated_minutes ? String(task.estimated_minutes) : "", deadline:task.deadline ? new Date(task.deadline).toISOString().slice(0,16) : "", status:task.status });
+    setForm({ title:task.title, work_type:task.work_type, description:task.description, instructions:task.instructions || "", deliverable:task.deliverable || "", pay_amount:String(task.pay_amount ?? 0), currency:task.currency || "KES", estimated_minutes:task.estimated_minutes ? String(task.estimated_minutes) : "", deadline:task.deadline ? new Date(task.deadline).toISOString().slice(0,16) : "", required_level:String(task.required_level || 1), worker_slots:task.worker_slots ? String(task.worker_slots) : "", status:task.status });
     setError(""); setNotice("");
   }
   function field(name,value) { setForm(old => ({...old,[name]:value})); }
@@ -37,7 +37,7 @@ export default function DailyWorkManager() {
   async function save(event) {
     event.preventDefault(); setSaving(true); setError(""); setNotice("");
     try {
-      await adminApi("tasks.save", { payload:{ ...form, id:editing || undefined, pay_amount:Number(form.pay_amount), estimated_minutes:form.estimated_minutes ? Number(form.estimated_minutes) : null, deadline:form.deadline ? new Date(form.deadline).toISOString() : null } });
+      await adminApi("tasks.save", { payload:{ ...form, id:editing || undefined, pay_amount:Number(form.pay_amount), estimated_minutes:form.estimated_minutes ? Number(form.estimated_minutes) : null, deadline:form.deadline ? new Date(form.deadline).toISOString() : null, required_level:Number(form.required_level), worker_slots:form.worker_slots ? Number(form.worker_slots) : null } });
       setNotice(editing ? "Work opportunity updated." : "Work opportunity created.");
       setEditing(null); setForm(EMPTY); setShowForm(false); await load();
     } catch(e) { setError(e.message || "Could not save work opportunity."); }
@@ -75,6 +75,8 @@ export default function DailyWorkManager() {
         <div className="dwm-field"><label>Work category *</label><select value={form.work_type} onChange={e=>field("work_type",e.target.value)}>{TYPES.map(x=><option key={x}>{x}</option>)}</select></div>
         <div className="dwm-field"><label>Payment amount</label><input type="number" min="0" step="0.01" value={form.pay_amount} onChange={e=>field("pay_amount",e.target.value)}/></div>
         <div className="dwm-field"><label>Currency</label><select value={form.currency} onChange={e=>field("currency",e.target.value)}><option>KES</option><option>USD</option></select></div>
+        <div className="dwm-field"><label>Minimum worker level</label><select value={form.required_level} onChange={e=>field("required_level",e.target.value)}>{[1,2,3,4,5,6].map(level=><option key={level} value={level}>Level {level}</option>)}</select></div>
+        <div className="dwm-field"><label>Available worker slots (optional)</label><input type="number" min="1" step="1" value={form.worker_slots} onChange={e=>field("worker_slots",e.target.value)} placeholder="No limit"/></div>
         <div className="dwm-field"><label>Estimated time (minutes)</label><input type="number" min="1" value={form.estimated_minutes} onChange={e=>field("estimated_minutes",e.target.value)} placeholder="Optional"/></div>
         <div className="dwm-field"><label>Deadline</label><input type="datetime-local" value={form.deadline} onChange={e=>field("deadline",e.target.value)}/></div>
         <div className="dwm-field"><label>Publication status</label><select value={form.status} onChange={e=>field("status",e.target.value)}>{STATUSES.map(x=><option key={x} value={x}>{x[0].toUpperCase()+x.slice(1)}</option>)}</select></div>
@@ -85,7 +87,7 @@ export default function DailyWorkManager() {
       <div className="dwm-form-actions"><button className="dwm-btn primary" disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Create opportunity"}</button><button type="button" className="dwm-btn" onClick={()=>{setShowForm(false);setEditing(null);setForm(EMPTY);}}><X size={15}/> Cancel</button></div>
     </form>}
     <div className="dwm-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search daily work..."/></div>
-    {loading ? <p>Loading work opportunities...</p> : filtered.length ? filtered.map(task=><article className="dwm-task" key={task.id}><div><h3>{task.title}</h3><p>{task.description}</p><div className="dwm-meta"><span className="dwm-pill">{task.work_type}</span><span className={`dwm-pill ${task.status}`}>{task.status}</span><span>{task.currency} {Number(task.pay_amount).toLocaleString()}</span>{task.deadline && <span><CalendarClock size={12} style={{display:"inline",verticalAlign:"-2px"}}/> {new Date(task.deadline).toLocaleString()}</span>}</div></div><div className="dwm-row-actions"><button className="dwm-btn" onClick={()=>startEdit(task)}><Pencil size={14}/> Edit</button><select aria-label={`Status for ${task.title}`} value={task.status} onChange={e=>changeStatus(task,e.target.value)}>{STATUSES.map(x=><option key={x} value={x}>{x}</option>)}</select></div></article>) : <p>No work opportunities found. Add the first daily task above.</p>}
+    {loading ? <p>Loading work opportunities...</p> : filtered.length ? filtered.map(task=><article className="dwm-task" key={task.id}><div><h3>{task.title}</h3><p>{task.description}</p><div className="dwm-meta"><span className="dwm-pill">{task.work_type}</span><span className={`dwm-pill ${task.status}`}>{task.status}</span><span>{task.currency} {Number(task.pay_amount).toLocaleString()}</span><span>Level {task.required_level || 1}+</span>{task.worker_slots && <span>{task.worker_slots} slots</span>}{task.deadline && <span><CalendarClock size={12} style={{display:"inline",verticalAlign:"-2px"}}/> {new Date(task.deadline).toLocaleString()}</span>}</div></div><div className="dwm-row-actions"><button className="dwm-btn" onClick={()=>startEdit(task)}><Pencil size={14}/> Edit</button><select aria-label={`Status for ${task.title}`} value={task.status} onChange={e=>changeStatus(task,e.target.value)}>{STATUSES.map(x=><option key={x} value={x}>{x}</option>)}</select></div></article>) : <p>No work opportunities found. Add the first daily task above.</p>}
     <div className="dwm-meta" style={{marginTop:14}}><ClipboardList size={14}/> Only published tasks are intended to appear in worker listings. Admin changes are protected by Firebase token verification.</div>
   </section>;
 }
