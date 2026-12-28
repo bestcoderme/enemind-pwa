@@ -14,7 +14,7 @@ export default function DailyWorkManager() {
   const [notice,setNotice] = useState("");
   const [search,setSearch] = useState("");
   const [editing,setEditing] = useState(null);
-  const [showForm,setShowForm] = useState(false);\n  const [showForm,setShowForm] = useState(false);
+  const [showForm,setShowForm] = useState(false);
   const [form,setForm] = useState(EMPTY);
 
   async function load() {
