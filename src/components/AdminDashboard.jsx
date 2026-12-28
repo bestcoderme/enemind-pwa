@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { adminApi } from "../services/adminApi";
 import DailyWorkManager from "./DailyWorkManager";
+import AdminWorkforceManager from "./AdminWorkforceManager";
 
 const DRIVE_UPLOAD_URL =
   "https://script.google.com/macros/s/AKfycbzsK66IhmREKq5jdrHtfbsO9g8mqiM08MJl1oXTnVOBkWwmEJ959x3vVvJgIQ57TcTa4w/exec";
@@ -323,6 +324,7 @@ export default function AdminDashboard({ user }) {
   return (
     <>
       <DailyWorkManager />
+      <AdminWorkforceManager />
       <section className="admin-dashboard">
       <style>{`
         .admin-dashboard {
