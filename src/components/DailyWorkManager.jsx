@@ -13,7 +13,8 @@ export default function DailyWorkManager() {
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
   const [search,setSearch] = useState("");
-  const [editing,setEditing] = useState(null);\n  const [showForm,setShowForm] = useState(false);
+  const [editing,setEditing] = useState(null);
+  const [showForm,setShowForm] = useState(false);\n  const [showForm,setShowForm] = useState(false);
   const [form,setForm] = useState(EMPTY);
 
   async function load() {
@@ -26,7 +27,8 @@ export default function DailyWorkManager() {
 
   function startNew() { setEditing(null); setForm(EMPTY); setError(""); setNotice(""); setShowForm(true); }
   function startEdit(task) {
-    setEditing(task.id);\n    setShowForm(true);
+    setEditing(task.id);
+    setShowForm(true);\n    setShowForm(true);
     setForm({ title:task.title, work_type:task.work_type, description:task.description, instructions:task.instructions || "", deliverable:task.deliverable || "", pay_amount:String(task.pay_amount ?? 0), currency:task.currency || "KES", estimated_minutes:task.estimated_minutes ? String(task.estimated_minutes) : "", deadline:task.deadline ? new Date(task.deadline).toISOString().slice(0,16) : "", status:task.status });
     setError(""); setNotice("");
   }
@@ -66,10 +68,7 @@ export default function DailyWorkManager() {
     <div className="dwm-head"><div><span className="admin-eyebrow">OPERATIONS</span><h2>Daily work management</h2><p>Create and publish tasks for workers across ENEMIND departments.</p></div><div className="dwm-actions"><button className="dwm-btn" onClick={load} disabled={loading}><RefreshCw size={15}/> Refresh</button><button className="dwm-btn primary" onClick={startNew}><Plus size={16}/> Add daily work</button></div></div>
     <div className="dwm-stats"><div className="dwm-stat"><span>Total opportunities</span><strong>{counts.all}</strong></div><div className="dwm-stat"><span>Published</span><strong>{counts.published}</strong></div><div className="dwm-stat"><span>Drafts</span><strong>{counts.draft}</strong></div><div className="dwm-stat"><span>Closed</span><strong>{counts.closed}</strong></div></div>
     {error && <div className="dwm-message error">{error}</div>}{notice && <div className="dwm-message">{notice}</div>}
-    {editing !== null || form !== EMPTY && form.title !== "" ? <></> : null}
-    {(!editing && form === EMPTY) ? null : null}
-    {(editing !== null || notice === "" && form !== EMPTY && form.title !== "") && null}
-    <form className="dwm-form" onSubmit={save}>
+    {showForm && <form className="dwm-form" onSubmit={save}>
       <h3>{editing ? "Edit work opportunity" : "Create a work opportunity"}</h3>
       <div className="dwm-grid">
         <div className="dwm-field full"><label>Work title *</label><input required maxLength="180" value={form.title} onChange={e=>field("title",e.target.value)} placeholder="e.g. Clean and format a Google Sheets dataset"/></div>
@@ -84,7 +83,7 @@ export default function DailyWorkManager() {
         <div className="dwm-field full"><label>Expected deliverable</label><input value={form.deliverable} onChange={e=>field("deliverable",e.target.value)} placeholder="e.g. Completed Google Sheet link and short completion note"/></div>
       </div>
       <div className="dwm-form-actions"><button className="dwm-btn primary" disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Create opportunity"}</button><button type="button" className="dwm-btn" onClick={()=>{setShowForm(false);setEditing(null);setForm(EMPTY);}}><X size={15}/> Cancel</button></div>
-    </form>
+    </form>}
     <div className="dwm-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search daily work..."/></div>
     {loading ? <p>Loading work opportunities...</p> : filtered.length ? filtered.map(task=><article className="dwm-task" key={task.id}><div><h3>{task.title}</h3><p>{task.description}</p><div className="dwm-meta"><span className="dwm-pill">{task.work_type}</span><span className={`dwm-pill ${task.status}`}>{task.status}</span><span>{task.currency} {Number(task.pay_amount).toLocaleString()}</span>{task.deadline && <span><CalendarClock size={12} style={{display:"inline",verticalAlign:"-2px"}}/> {new Date(task.deadline).toLocaleString()}</span>}</div></div><div className="dwm-row-actions"><button className="dwm-btn" onClick={()=>startEdit(task)}><Pencil size={14}/> Edit</button><select aria-label={`Status for ${task.title}`} value={task.status} onChange={e=>changeStatus(task,e.target.value)}>{STATUSES.map(x=><option key={x} value={x}>{x}</option>)}</select></div></article>) : <p>No work opportunities found. Add the first daily task above.</p>}
     <div className="dwm-meta" style={{marginTop:14}}><ClipboardList size={14}/> Only published tasks are intended to appear in worker listings. Admin changes are protected by Firebase token verification.</div>
