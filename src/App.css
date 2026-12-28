@@ -1255,3 +1255,60 @@ img { max-width: 100%; }
     transform: none;
   }
 }
+
+
+/* Official Enemind identity across the landing page */
+.brand-logo {
+  display: block;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  object-fit: contain;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid rgba(20, 55, 90, .12);
+}
+
+.brand {
+  gap: 11px;
+  letter-spacing: .2px;
+  text-transform: lowercase;
+}
+
+.hero-brand-logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 15px;
+}
+
+.visual-symbol {
+  overflow: hidden;
+  padding: 5px;
+  background: rgba(255,255,255,.96);
+}
+
+.footer-logo {
+  width: 38px;
+  height: 38px;
+  flex-basis: 38px;
+}
+
+.footer-brand {
+  color: #fff;
+}
+
+@media (max-width: 650px) {
+  .brand-logo {
+    width: 36px;
+    height: 36px;
+    flex-basis: 36px;
+  }
+
+  .footer-logo {
+    width: 38px;
+    height: 38px;
+    flex-basis: 38px;
+  }
+}
