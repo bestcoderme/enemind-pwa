@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BriefcaseBusiness, RefreshCw, ClipboardList, Wallet, UserRound, Clock3, CheckCircle2, AlertCircle } from "lucide-react";
 import { workforceApi } from "../services/workforceApi";
+import "./WorkerDashboard.css";
 const money = (amount, currency) => new Intl.NumberFormat(undefined,{style:"currency",currency:currency||"KES",maximumFractionDigits:2}).format(Number(amount||0));
 const dateLabel = value => value ? new Date(value).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"}) : "No deadline set";
 export default function WorkerDashboard({user}) {
