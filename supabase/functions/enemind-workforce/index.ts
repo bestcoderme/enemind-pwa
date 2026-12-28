@@ -195,7 +195,7 @@ async function verifyPaystackWebhook(request: Request, rawBody: string) {
   return false;
 }
 
-async function handle(action: string, payload: Record<string, unknown>, user: {uid:string; email:string; name:string}) {
+async function handle(action: string, payload: Record<string, unknown>, user: {uid:string; email:string; name:string}, request: Request) {
   if (action.startsWith("admin.") && user.email !== "joicebarasa7@gmail.com") throw new HttpError(403, "Admin access is required.");
   if (action === "admin.dashboard") {
     const [workers, applications, submissions, payments] = await Promise.all([
@@ -390,7 +390,7 @@ Deno.serve(async (request: Request) => {
     const body = await request.json();
     const action = typeof body.action === "string" ? body.action : "";
     const payload = body.payload && typeof body.payload === "object" ? body.payload : {};
-    const data = await handle(action, payload, user);
+    const data = await handle(action, payload, user, request);
     return response(200, { ok: true, data });
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 500;
