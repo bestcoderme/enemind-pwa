@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { adminApi } from "../services/adminApi";
+import DailyWorkManager from "./DailyWorkManager";
 
 const DRIVE_UPLOAD_URL =
   "https://script.google.com/macros/s/AKfycbzsK66IhmREKq5jdrHtfbsO9g8mqiM08MJl1oXTnVOBkWwmEJ959x3vVvJgIQ57TcTa4w/exec";
@@ -320,7 +321,9 @@ export default function AdminDashboard({ user }) {
   ).length;
 
   return (
-    <section className="admin-dashboard">
+    <>
+      <DailyWorkManager />
+      <section className="admin-dashboard">
       <style>{`
         .admin-dashboard {
           max-width: 1250px;
@@ -1286,6 +1289,7 @@ export default function AdminDashboard({ user }) {
           </div>
         </div>
       )}
-    </section>
+      </section>
+    </>
   );
 }
