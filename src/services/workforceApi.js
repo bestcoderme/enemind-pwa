@@ -36,3 +36,22 @@ export async function workforceApi(action, payload = {}) {
   }
   return result.data;
 }
+
+export async function workerInterviewApi(action, payload = {}) {
+  const currentUser = auth?.currentUser;
+  if (!currentUser) throw new Error("Please sign in to continue.");
+  const token = await currentUser.getIdToken();
+  let response;
+  try {
+    response = await fetch("/api/interview", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...payload }),
+    });
+  } catch (error) {
+    throw new Error(`Could not reach the Python interview service: ${error.message}`);
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result?.error || `Interview request failed (HTTP ${response.status}).`);
+  return result;
+}
