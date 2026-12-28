@@ -1792,3 +1792,29 @@ img { max-width: 100%; }
   .auth-partner-logo svg { width: 24px; height: 24px; flex-basis: 24px; }
   .safaricom-logo svg { width: 28px; flex-basis: 28px; }
 }
+
+.auth-partner-logo.safaricom-logo img {
+  display: block;
+  width: 78px;
+  height: 29px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.auth-partner-logo.vscode-logo svg {
+  width: 29px;
+  height: 29px;
+  flex-basis: 29px;
+}
+@media (max-width: 420px) {
+  .auth-partner-logo.safaricom-logo img {
+    width: 66px;
+    height: 25px;
+  }
+  .auth-partner-logo.vscode-logo svg {
+    width: 24px;
+    height: 24px;
+    flex-basis: 24px;
+  }
+}
