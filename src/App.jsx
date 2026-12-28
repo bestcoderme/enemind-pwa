@@ -47,6 +47,7 @@ import {
   copyProductDetails,
 } from "./shareUtils";
 
+import QuantumFieldBackground from "./components/QuantumFieldBackground";
 import "./App.css";
 
 const ADMIN_EMAIL = "joicebarasa7@gmail.com";
@@ -447,6 +448,7 @@ Product link: ${productUrl(product)}`;
   if (!user) {
     return (
       <div className="auth-page">
+        <QuantumFieldBackground />
         <header className="navbar auth-navbar">
           <a className="brand" href="#" aria-label="Enemind home">
             <img className="brand-logo" src={`${import.meta.env.BASE_URL}enemind.jpg`} alt="Enemind logo" />
