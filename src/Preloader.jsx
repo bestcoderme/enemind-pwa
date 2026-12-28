@@ -30,7 +30,7 @@ export default function Preloader() {
           <span className="preloader-logo-halo" aria-hidden="true" />
           <img
             className="preloader-logo"
-            src="/enemind-icon.png"
+            src={`${import.meta.env.BASE_URL}enemind.jpg`}
             alt="Enemind brain and circuit logo"
             fetchPriority="high"
           />
