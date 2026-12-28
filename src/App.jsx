@@ -378,10 +378,12 @@ Product link: ${productUrl(product)}`;
           href="#"
           onClick={() => setAdminView(false)}
         >
-          <span className="brand-icon">
-            <GraduationCap size={25} />
-          </span>
-          <span>ENEMIND</span>
+          <img
+            className="brand-logo"
+            src={`${import.meta.env.BASE_URL}enemind.jpg`}
+            alt="Enemind logo"
+          />
+          <span>enemind</span>
         </a>
 
         <button
@@ -548,7 +550,11 @@ Product link: ${productUrl(product)}`;
             <div className="hero-visual">
               <div className="visual-card main-visual-card">
                 <div className="visual-symbol">
-                  <BookOpen size={48} />
+                  <img
+                    className="hero-brand-logo"
+                    src={`${import.meta.env.BASE_URL}enemind.jpg`}
+                    alt="Enemind brain and circuit logo"
+                  />
                 </div>
                 <span>YOUR KNOWLEDGE HUB</span>
                 <h3>
@@ -860,10 +866,12 @@ Product link: ${productUrl(product)}`;
 
       <footer className="footer">
         <a className="brand footer-brand" href="#">
-          <span className="brand-icon">
-            <GraduationCap size={22} />
-          </span>
-          ENEMIND
+          <img
+            className="brand-logo footer-logo"
+            src={`${import.meta.env.BASE_URL}enemind.jpg`}
+            alt="Enemind logo"
+          />
+          <span>enemind</span>
         </a>
         <p>
           Knowledge and practical resources for a better future.
