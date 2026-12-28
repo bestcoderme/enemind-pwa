@@ -177,7 +177,7 @@ async function verifyAndActivatePayment(reference: string) {
 async function verifyPaystackWebhook(request: Request, rawBody: string) {
   const header = request.headers.get("Paystack-Signature");
   const legacy = request.headers.get("x-paystack-signature");
-  const secret = Deno.env.get("PAYSTACK_WEBHOOK_SECRET") || Deno.env.get("PAYSTACK_SECRET_KEY");
+  const secret = header ? (Deno.env.get("PAYSTACK_WEBHOOK_SECRET") || Deno.env.get("PAYSTACK_SECRET_KEY")) : Deno.env.get("PAYSTACK_SECRET_KEY");
   if (!secret) throw new HttpError(503, "Webhook signing secret is not configured.");
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-512" }, false, ["sign"]);
