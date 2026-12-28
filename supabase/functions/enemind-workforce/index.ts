@@ -143,7 +143,13 @@ async function verifyAndActivatePayment(reference: string) {
     .select("id,worker_id,enrollment_id,amount,currency,status").eq("provider_reference", reference).maybeSingle();
   if (paymentError) throw new HttpError(502, paymentError.message);
   if (!payment) throw new HttpError(404, "Payment reference was not found.");
-  if (payment.status === "successful") {\n    const { error: activationError } = await supabase.from("worker_enrollments")\n      .update({ status: "active", updated_at: new Date().toISOString() })\n      .eq("id", payment.enrollment_id).eq("worker_id", payment.worker_id).eq("status", "pending_payment");\n    if (activationError) throw new HttpError(502, activationError.message);\n    return { status: "successful", already_verified: true };\n  }
+  if (payment.status === "successful") {
+    const { error: activationError } = await supabase.from("worker_enrollments")
+      .update({ status: "active", updated_at: new Date().toISOString() })
+      .eq("id", payment.enrollment_id).eq("worker_id", payment.worker_id).eq("status", "pending_payment");
+    if (activationError) throw new HttpError(502, activationError.message);
+    return { status: "successful", already_verified: true };
+  }
   const verifyResponse = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference), {
     headers: { Authorization: "Bearer " + secret },
   });
