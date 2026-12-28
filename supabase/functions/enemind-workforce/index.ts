@@ -135,6 +135,66 @@ async function dashboard(uid: string) {
     payments: paymentsResult.data ?? [],
   };
 }
+
+async function verifyAndActivatePayment(reference: string) {
+  const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
+  if (!secret) throw new HttpError(503, "Paystack is not configured on the server.");
+  const { data: payment, error: paymentError } = await supabase.from("worker_payments")
+    .select("id,worker_id,enrollment_id,amount,currency,status").eq("provider_reference", reference).maybeSingle();
+  if (paymentError) throw new HttpError(502, paymentError.message);
+  if (!payment) throw new HttpError(404, "Payment reference was not found.");
+  if (payment.status === "successful") return { status: "successful", already_verified: true };
+  const verifyResponse = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference), {
+    headers: { Authorization: "Bearer " + secret },
+  });
+  const verifyResult = await verifyResponse.json();
+  if (!verifyResponse.ok || verifyResult?.status !== true) throw new HttpError(502, "Paystack could not verify this payment.");
+  const transaction = verifyResult.data;
+  const expectedAmount = Math.round(Number(payment.amount) * 100);
+  if (transaction.status !== "success" || Number(transaction.amount) !== expectedAmount ||
+      String(transaction.currency).toUpperCase() !== payment.currency) {
+    if (["failed", "abandoned", "reversed"].includes(String(transaction.status))) {
+      await supabase.from("worker_payments").update({ status: transaction.status === "reversed" ? "reversed" : "failed" })
+        .eq("id", payment.id).eq("status", "pending");
+    }
+    throw new HttpError(409, "Payment is not successful or its amount/currency does not match. Your level has not been activated.");
+  }
+  const { error: updatePaymentError } = await supabase.from("worker_payments")
+    .update({ status: "successful", verified_at: new Date().toISOString() }).eq("id", payment.id).neq("status", "successful");
+  if (updatePaymentError) throw new HttpError(502, updatePaymentError.message);
+  const { error: enrollmentError } = await supabase.from("worker_enrollments")
+    .update({ status: "active", updated_at: new Date().toISOString() })
+    .eq("id", payment.enrollment_id).eq("worker_id", payment.worker_id).eq("status", "pending_payment");
+  if (enrollmentError) throw new HttpError(502, enrollmentError.message);
+  return { status: "successful", activated: true };
+}
+async function verifyPaystackWebhook(request: Request, rawBody: string) {
+  const header = request.headers.get("Paystack-Signature");
+  const legacy = request.headers.get("x-paystack-signature");
+  const secret = Deno.env.get("PAYSTACK_WEBHOOK_SECRET") || Deno.env.get("PAYSTACK_SECRET_KEY");
+  if (!secret) throw new HttpError(503, "Webhook signing secret is not configured.");
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-512" }, false, ["sign"]);
+  const toHex = (bytes: Uint8Array) => Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+  const matches = async (message: string, signature: string) => {
+    const digest = toHex(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message))));
+    if (digest.length !== signature.length) return false;
+    let diff = 0; for (let i = 0; i < digest.length; i++) diff |= digest.charCodeAt(i) ^ signature.toLowerCase().charCodeAt(i);
+    return diff === 0;
+  };
+  if (header) {
+    const parts = header.split(",");
+    const timestamp = parts.find((part) => part.trim().startsWith("t="))?.trim().slice(2);
+    const signatures = parts.filter((part) => part.trim().startsWith("v1=")).map((part) => part.trim().slice(3).split(":").pop() || "");
+    const time = Number(timestamp);
+    if (!Number.isFinite(time) || Math.abs(Date.now() / 1000 - time) > 300) return false;
+    for (const signature of signatures) if (await matches(timestamp + "." + rawBody, signature)) return true;
+    return false;
+  }
+  if (legacy) return await matches(rawBody, legacy);
+  return false;
+}
+
 async function handle(action: string, payload: Record<string, unknown>, user: {uid:string; email:string; name:string}) {
   if (action.startsWith("admin.") && user.email !== "joicebarasa7@gmail.com") throw new HttpError(403, "Admin access is required.");
   if (action === "admin.dashboard") {
@@ -165,11 +225,84 @@ async function handle(action: string, payload: Record<string, unknown>, user: {u
     if(error) throw new HttpError(502,error.message);
     return data;
   }
+
+  if (action === "levels.list") {
+    const { data, error } = await supabase.from("worker_levels")
+      .select("level,name,fee_kes,fee_usd,is_available").eq("is_available", true).order("level");
+    if (error) throw new HttpError(502, error.message);
+    return data ?? [];
+  }
+
   if (action === "profile.get") return await getProfile(user.uid);
   if (action === "profile.create") return await createProfile(user, payload);
   if (action === "dashboard.get") return await dashboard(user.uid);
 
+
   const profile = await requireProfile(user.uid);
+  if (action === "enrollment.initialize") {
+    const level = Number(payload.level);
+    if (!Number.isInteger(level) || level < 1) throw new HttpError(400, "Choose a valid worker level.");
+    const { data: levelRow, error: levelError } = await supabase.from("worker_levels")
+      .select("level,name,fee_kes,fee_usd,is_available").eq("level", level).maybeSingle();
+    if (levelError) throw new HttpError(502, levelError.message);
+    if (!levelRow || !levelRow.is_available) throw new HttpError(404, "This worker level is not available.");
+    const isKenya = String(profile.country).trim().toLowerCase() === "kenya";
+    const currency = isKenya ? "KES" : "USD";
+    const amount = Number(isKenya ? levelRow.fee_kes : levelRow.fee_usd);
+    if (!Number.isFinite(amount) || amount <= 0) throw new HttpError(409, "The fee for this level has not been configured yet.");
+    const { data: existing, error: existingError } = await supabase.from("worker_enrollments")
+      .select("id,status").eq("worker_id", profile.id).eq("level", level).maybeSingle();
+    if (existingError) throw new HttpError(502, existingError.message);
+    if (existing && ["active", "training", "assessment_pending", "qualified"].includes(existing.status)) {
+      return { already_active: true, status: existing.status };
+    }
+    let enrollmentId = existing?.id;
+    if (existing) {
+      const { error } = await supabase.from("worker_enrollments").update({
+        status: "pending_payment", payment_currency: currency, payment_amount: amount, updated_at: new Date().toISOString(),
+      }).eq("id", existing.id);
+      if (error) throw new HttpError(502, error.message);
+    } else {
+      const { data, error } = await supabase.from("worker_enrollments").insert({
+        worker_id: profile.id, level, status: "pending_payment", payment_currency: currency, payment_amount: amount,
+      }).select("id").single();
+      if (error) throw new HttpError(502, error.message);
+      enrollmentId = data.id;
+    }
+    const reference = "ENM" + crypto.randomUUID().replaceAll("-", "").toUpperCase();
+    const { error: paymentInsertError } = await supabase.from("worker_payments").insert({
+      worker_id: profile.id, enrollment_id: enrollmentId, purpose: "level_fee",
+      provider: "paystack", provider_reference: reference, amount, currency, status: "pending",
+    });
+    if (paymentInsertError) throw new HttpError(502, paymentInsertError.message);
+    const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
+    if (!secret) throw new HttpError(503, "Paystack is not configured. Ask ENEMIND support to complete payment setup.");
+    const origin = request.headers.get("origin") || Deno.env.get("APP_BASE_URL") || "https://enemindcompany.co.ke";
+    const checkout = await fetch("https://api.paystack.co/transaction/initialize", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: profile.email, amount: Math.round(amount * 100), currency, reference,
+        callback_url: origin.replace(/\/$/, "") + "/?workforce_payment=1",
+        metadata: { worker_id: profile.id, enrollment_id: enrollmentId, level, work_id: profile.work_id },
+      }),
+    });
+    const checkoutResult = await checkout.json();
+    if (!checkout.ok || checkoutResult?.status !== true || !checkoutResult?.data?.authorization_url) {
+      await supabase.from("worker_payments").update({ status: "failed" }).eq("provider_reference", reference);
+      throw new HttpError(502, checkoutResult?.message || "Paystack could not start checkout.");
+    }
+    return { authorization_url: checkoutResult.data.authorization_url, reference, amount, currency, level, name: levelRow.name };
+  }
+  if (action === "payment.verify") {
+    const reference = cleanText(payload.reference, "Payment reference", 100, true);
+    const { data: payment, error } = await supabase.from("worker_payments").select("worker_id")
+      .eq("provider_reference", reference).maybeSingle();
+    if (error) throw new HttpError(502, error.message);
+    if (!payment || payment.worker_id !== profile.id) throw new HttpError(404, "This payment reference does not belong to your account.");
+    return await verifyAndActivatePayment(reference);
+  }
+
   if (action === "applications.apply") {
     const taskId = cleanText(payload.task_id, "Task", 80, true);
     const coverNote = cleanText(payload.cover_note, "Application note", 1500);
@@ -236,6 +369,20 @@ async function handle(action: string, payload: Record<string, unknown>, user: {u
 }
 
 Deno.serve(async (request: Request) => {
+  if (request.method === "POST" && new URL(request.url).pathname.endsWith("/webhook")) {
+    try {
+      const rawBody = await request.text();
+      if (!await verifyPaystackWebhook(request, rawBody)) return new Response("Invalid signature", { status: 401 });
+      const event = JSON.parse(rawBody);
+      if (event?.event === "charge.success" && event?.data?.reference) {
+        await verifyAndActivatePayment(String(event.data.reference));
+      }
+      return new Response("ok", { status: 200 });
+    } catch (error) {
+      console.error("Paystack webhook error:", error);
+      return new Response("Webhook processing failed", { status: 500 });
+    }
+  }
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return response(405, { ok: false, error: "Method not allowed." });
   try {
