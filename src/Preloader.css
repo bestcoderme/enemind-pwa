@@ -8,7 +8,7 @@
   background: #030405;
   opacity: 1;
   visibility: visible;
-  transition: opacity 560ms ease, visibility 560ms ease;
+  transition: opacity 650ms ease, visibility 650ms ease;
 }
 
 .brand-preloader--leaving {
@@ -28,7 +28,7 @@
 .preloader-logo-orbit {
   position: relative;
   display: grid;
-  width: clamp(176px, 27vw, 246px);
+  width: clamp(118px, 18vw, 164px);
   aspect-ratio: 1;
   place-items: center;
   isolation: isolate;
@@ -51,9 +51,9 @@
 }
 
 .preloader-logo-halo {
-  inset: 13px;
+  inset: 10px;
   border: 1px solid rgba(25, 197, 189, .16);
-  box-shadow: 0 0 38px rgba(0, 190, 181, .08), inset 0 0 28px rgba(0, 190, 181, .05);
+  box-shadow: 0 0 28px rgba(0, 190, 181, .08), inset 0 0 20px rgba(0, 190, 181, .05);
   animation: enemind-breathe 1.8s ease-in-out infinite;
 }
 
@@ -65,17 +65,17 @@
   border-radius: 50%;
   object-fit: contain;
   background: #fff;
-  box-shadow: 0 0 34px rgba(0, 190, 181, .12);
+  box-shadow: 0 0 26px rgba(0, 190, 181, .12);
   animation: enemind-logo-in 720ms cubic-bezier(.2,.8,.2,1) both;
 }
 
 .preloader-wordmark {
-  margin-top: 18px;
+  margin-top: 16px;
   color: #f7fbff;
   font-family: 'Manrope', 'DM Sans', sans-serif;
-  font-size: clamp(35px, 6vw, 49px);
+  font-size: clamp(32px, 5vw, 43px);
   font-weight: 800;
-  letter-spacing: -2.4px;
+  letter-spacing: -2px;
   line-height: 1;
   animation: enemind-word-in 700ms 180ms ease both;
 }
@@ -83,7 +83,7 @@
 .preloader-loading-line {
   width: 74px;
   height: 2px;
-  margin-top: 24px;
+  margin-top: 22px;
   overflow: hidden;
   border-radius: 99px;
   background: rgba(255, 255, 255, .12);
