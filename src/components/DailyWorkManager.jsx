@@ -28,7 +28,7 @@ export default function DailyWorkManager() {
   function startNew() { setEditing(null); setForm(EMPTY); setError(""); setNotice(""); setShowForm(true); }
   function startEdit(task) {
     setEditing(task.id);
-    setShowForm(true);\n    setShowForm(true);
+    setShowForm(true);
     setForm({ title:task.title, work_type:task.work_type, description:task.description, instructions:task.instructions || "", deliverable:task.deliverable || "", pay_amount:String(task.pay_amount ?? 0), currency:task.currency || "KES", estimated_minutes:task.estimated_minutes ? String(task.estimated_minutes) : "", deadline:task.deadline ? new Date(task.deadline).toISOString().slice(0,16) : "", status:task.status });
     setError(""); setNotice("");
   }
