@@ -484,9 +484,9 @@ Product link: ${productUrl(product)}`;
                   </svg>
                   <span>VS Code</span>
                 </div>
-                <div className="auth-partner-logo safaricom-logo" title="Safaricom" aria-label="Safaricom">
-                  <img src="https://safaricom-staging.scanad.com/corporate-upgrade/images/SAF-MAIN-LOGO.png" alt="Safaricom logo" />
-                  <span>Safaricom</span>
+                <div className="auth-partner-logo airtel-logo" title="Airtel" aria-label="Airtel">
+                  <img src="https://upload.wikimedia.org/wikipedia/commons/d/da/Airtel_Africa_logo.svg" alt="Airtel logo" />
+                  <span>Airtel</span>
                 </div>
               </div>
               <span className="auth-kicker">WELCOME TO ENEMIND</span>
