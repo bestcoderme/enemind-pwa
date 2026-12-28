@@ -462,6 +462,30 @@ Product link: ${productUrl(product)}`;
         <main className="auth-screen">
           <section className="auth-panel">
             <div className="auth-panel-heading">
+              <div className="auth-partner-logos" aria-label="Technology and payment ecosystem">
+                <div className="auth-partner-logo binance-logo" title="Binance" aria-label="Binance">
+                  <svg viewBox="0 0 40 40" role="img" aria-hidden="true">
+                    <path fill="#F3BA2F" d="M20 2.5 26.1 8.6 20 14.7 13.9 8.6 20 2.5Zm-8.6 8.6 6.1 6.1-6.1 6.1-6.1-6.1 6.1-6.1Zm17.2 0 6.1 6.1-6.1 6.1-6.1-6.1 6.1-6.1ZM20 19.7l6.1 6.1-6.1 6.1-6.1-6.1 6.1-6.1Zm0-8.6 4.3 4.3-4.3 4.3-4.3-4.3 4.3-4.3Z"/>
+                  </svg>
+                  <span>Binance</span>
+                </div>
+                <div className="auth-partner-logo sheets-logo" title="Google Sheets" aria-label="Google Sheets">
+                  <svg viewBox="0 0 40 40" role="img" aria-hidden="true">
+                    <path fill="#188038" d="M9 3h15l8 8v24a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/>
+                    <path fill="#34A853" d="M24 3v8h8Z"/>
+                    <path fill="#fff" d="M12 16h16v13H12z"/>
+                    <path fill="#34A853" d="M12 20h16v1.8H12zm0 4h16v1.8H12zm5-8h1.8v13H17z"/>
+                  </svg>
+                  <span>Sheets</span>
+                </div>
+                <div className="auth-partner-logo safaricom-logo" title="Safaricom" aria-label="Safaricom">
+                  <svg viewBox="0 0 40 40" role="img" aria-hidden="true">
+                    <path d="M5 25c5-10 10-10 15 0s10 10 15 0" fill="none" stroke="#39B54A" strokeWidth="5" strokeLinecap="round"/>
+                    <path d="M8 14c4-6 8-6 12 0s8 6 12 0" fill="none" stroke="#E3212B" strokeWidth="4" strokeLinecap="round"/>
+                  </svg>
+                  <span>Safaricom</span>
+                </div>
+              </div>
               <span className="auth-kicker">WELCOME TO ENEMIND</span>
               <h1>{authMode === "signup" ? "Create your account" : "Welcome back"}</h1>
               <p>{authMode === "signup" ? "Join Enemind and get started." : "Sign in to continue to your Enemind account."}</p>
