@@ -6,8 +6,9 @@ export default function Preloader() {
   const [leaving, setLeaving] = useState(false)
 
   useEffect(() => {
-    const exitTimer = window.setTimeout(() => setLeaving(true), 1900)
-    const removeTimer = window.setTimeout(() => setVisible(false), 2500)
+    // Keep the branded opening visible for about 4.8 seconds.
+    const exitTimer = window.setTimeout(() => setLeaving(true), 4200)
+    const removeTimer = window.setTimeout(() => setVisible(false), 4900)
 
     return () => {
       window.clearTimeout(exitTimer)
