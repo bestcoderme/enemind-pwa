@@ -1312,3 +1312,271 @@ img { max-width: 100%; }
     flex-basis: 38px;
   }
 }
+
+
+/* ENEMIND authentication-first landing page */
+.auth-screen {
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 20px;
+  background:
+    radial-gradient(circle at 50% 8%, rgba(25, 121, 133, .10), transparent 32%),
+    #f5f7fa;
+  color: #14243a;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 28px;
+  color: #102746;
+  font-family: 'Manrope', sans-serif;
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: -.7px;
+}
+
+.auth-brand img {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.auth-panel {
+  width: min(100%, 440px);
+  padding: 38px;
+  border: 1px solid #e5eaf0;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 22px 65px rgba(18, 39, 67, .09);
+}
+
+.auth-panel-heading {
+  margin-bottom: 25px;
+  text-align: center;
+}
+
+.auth-kicker {
+  color: #168b8c;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.auth-panel-heading h1 {
+  margin: 10px 0 8px;
+  color: #14243a;
+  font-family: 'Manrope', sans-serif;
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.auth-panel-heading p {
+  margin: 0;
+  color: #6c7888;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.auth-google-button {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 1px solid #d7dde5;
+  border-radius: 8px;
+  background: #fff;
+  color: #263445;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-google-button:hover {
+  background: #f8fafc;
+  border-color: #b9c4d1;
+}
+
+.auth-google-button svg {
+  width: 19px;
+  height: 19px;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 23px 0;
+  color: #8993a0;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: #e7ebf0;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.auth-form label {
+  margin-top: 5px;
+  color: #344256;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.auth-form input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 13px;
+  border: 1px solid #dce3eb;
+  border-radius: 8px;
+  outline: none;
+  background: #fff;
+  color: #17283e;
+  font: inherit;
+  font-size: 14px;
+}
+
+.auth-form input:focus {
+  border-color: #168b8c;
+  box-shadow: 0 0 0 3px rgba(22, 139, 140, .11);
+}
+
+.auth-password-wrap {
+  position: relative;
+}
+
+.auth-password-wrap input {
+  padding-right: 58px;
+}
+
+.auth-show-password {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: #168b8c;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auth-submit-button {
+  min-height: 48px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #12385a;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auth-submit-button:hover {
+  background: #0d2b48;
+}
+
+.auth-submit-button:disabled,
+.auth-google-button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.auth-forgot-button {
+  display: block;
+  margin: 14px 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #168b8c;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auth-switch {
+  margin: 22px 0 0;
+  color: #6c7888;
+  text-align: center;
+  font-size: 13px;
+}
+
+.auth-switch button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #168b8c;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.auth-form-error {
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: #fff1f0;
+  color: #a52b25;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.auth-legal {
+  margin: 18px 0 0;
+  color: #929ba7;
+  font-size: 11px;
+  text-align: center;
+}
+
+.auth-loading-mark {
+  width: 30px;
+  height: 30px;
+  border: 3px solid #d9e6e8;
+  border-top-color: #168b8c;
+  border-radius: 50%;
+  animation: enemind-auth-spin .8s linear infinite;
+}
+
+@keyframes enemind-auth-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 520px) {
+  .auth-screen {
+    justify-content: flex-start;
+    padding: 34px 16px 24px;
+  }
+
+  .auth-brand {
+    margin-bottom: 24px;
+  }
+
+  .auth-panel {
+    padding: 28px 22px;
+    border-radius: 17px;
+  }
+
+  .auth-panel-heading h1 {
+    font-size: 25px;
+  }
+}
