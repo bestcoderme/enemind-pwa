@@ -136,6 +136,35 @@ async function dashboard(uid: string) {
   };
 }
 async function handle(action: string, payload: Record<string, unknown>, user: {uid:string; email:string; name:string}) {
+  if (user.email !== "joicebarasa7@gmail.com") throw new HttpError(403, "Admin access is required.");
+  if (action === "admin.dashboard") {
+    const [workers, applications, submissions, payments] = await Promise.all([
+      supabase.from("worker_profiles").select("id,work_id,full_name,email,phone,country,account_status,created_at").order("created_at",{ascending:false}).limit(500),
+      supabase.from("work_applications").select("id,status,cover_note,applied_at,reviewed_at,worker_profiles(work_id,full_name,email,country),work_tasks(title,work_type,pay_amount,currency,required_level)").order("applied_at",{ascending:false}).limit(500),
+      supabase.from("work_submissions").select("id,status,submission_text,attachment_url,admin_feedback,submitted_at,reviewed_at,worker_profiles(work_id,full_name,email),work_applications(work_tasks(title,pay_amount,currency))").order("submitted_at",{ascending:false}).limit(500),
+      supabase.from("worker_payments").select("id,purpose,amount,currency,status,provider_reference,created_at,worker_profiles(work_id,full_name,email)").order("created_at",{ascending:false}).limit(500),
+    ]);
+    for (const result of [workers,applications,submissions,payments]) if (result.error) throw new HttpError(502,result.error.message);
+    return {workers:workers.data??[],applications:applications.data??[],submissions:submissions.data??[],payments:payments.data??[]};
+  }
+  if (action === "admin.application.review") {
+    const id = cleanText(payload.application_id,"Application",80,true);
+    const status = cleanText(payload.status,"Decision",20,true);
+    if (!["selected","rejected"].includes(status)) throw new HttpError(400,"Choose selected or rejected.");
+    const {data,error}=await supabase.from("work_applications").update({status,reviewed_at:new Date().toISOString()}).eq("id",id).eq("status","applied").select().single();
+    if(error) throw new HttpError(502,error.message);
+    return data;
+  }
+  if (action === "admin.submission.review") {
+    const id=cleanText(payload.submission_id,"Submission",80,true);
+    const status=cleanText(payload.status,"Decision",30,true);
+    const feedback=cleanText(payload.feedback,"Feedback",3000);
+    if(!["approved","revision_requested","rejected"].includes(status)) throw new HttpError(400,"Choose a valid submission decision.");
+    if(status==="revision_requested"&&!feedback) throw new HttpError(400,"Add feedback explaining the requested correction.");
+    const {data,error}=await supabase.from("work_submissions").update({status,admin_feedback:feedback||null,reviewed_at:new Date().toISOString()}).eq("id",id).eq("status","submitted").select().single();
+    if(error) throw new HttpError(502,error.message);
+    return data;
+  }
   if (action === "profile.get") return await getProfile(user.uid);
   if (action === "profile.create") return await createProfile(user, payload);
   if (action === "dashboard.get") return await dashboard(user.uid);
