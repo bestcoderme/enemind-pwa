@@ -478,11 +478,14 @@ Product link: ${productUrl(product)}`;
                   </svg>
                   <span>Sheets</span>
                 </div>
-                <div className="auth-partner-logo safaricom-logo" title="Safaricom" aria-label="Safaricom">
+                <div className="auth-partner-logo vscode-logo" title="Visual Studio Code" aria-label="Visual Studio Code">
                   <svg viewBox="0 0 40 40" role="img" aria-hidden="true">
-                    <path d="M5 25c5-10 10-10 15 0s10 10 15 0" fill="none" stroke="#39B54A" strokeWidth="5" strokeLinecap="round"/>
-                    <path d="M8 14c4-6 8-6 12 0s8 6 12 0" fill="none" stroke="#E3212B" strokeWidth="4" strokeLinecap="round"/>
+                    <path fill="#007ACC" d="M29.5 2.8 13.2 17.1 5.4 11.2 2 13.1v13.8l3.4 1.9 7.8-5.9 16.3 14.3L38 34V6l-8.5-3.2ZM6.8 20l5.1-3.8v7.6L6.8 20Zm7.9 0L29 8.4v23.2L14.7 20Z"/>
                   </svg>
+                  <span>VS Code</span>
+                </div>
+                <div className="auth-partner-logo safaricom-logo" title="Safaricom" aria-label="Safaricom">
+                  <img src="https://safaricom-staging.scanad.com/corporate-upgrade/images/SAF-MAIN-LOGO.png" alt="Safaricom logo" />
                   <span>Safaricom</span>
                 </div>
               </div>
