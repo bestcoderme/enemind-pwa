@@ -140,7 +140,7 @@ def json_response(handler, status, payload):
 
 class handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
-        json_response(self, 204, {})
+        json_response(self, 200, {"ok": True})
 
     def do_POST(self):
         try:
