@@ -13,7 +13,7 @@ export default function DailyWorkManager() {
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
   const [search,setSearch] = useState("");
-  const [editing,setEditing] = useState(null);
+  const [editing,setEditing] = useState(null);\n  const [showForm,setShowForm] = useState(false);
   const [form,setForm] = useState(EMPTY);
 
   async function load() {
@@ -24,9 +24,9 @@ export default function DailyWorkManager() {
   }
   useEffect(() => { load(); }, []);
 
-  function startNew() { setEditing(null); setForm(EMPTY); setError(""); setNotice(""); }
+  function startNew() { setEditing(null); setForm(EMPTY); setError(""); setNotice(""); setShowForm(true); }
   function startEdit(task) {
-    setEditing(task.id);
+    setEditing(task.id);\n    setShowForm(true);
     setForm({ title:task.title, work_type:task.work_type, description:task.description, instructions:task.instructions || "", deliverable:task.deliverable || "", pay_amount:String(task.pay_amount ?? 0), currency:task.currency || "KES", estimated_minutes:task.estimated_minutes ? String(task.estimated_minutes) : "", deadline:task.deadline ? new Date(task.deadline).toISOString().slice(0,16) : "", status:task.status });
     setError(""); setNotice("");
   }
@@ -37,7 +37,7 @@ export default function DailyWorkManager() {
     try {
       await adminApi("tasks.save", { payload:{ ...form, id:editing || undefined, pay_amount:Number(form.pay_amount), estimated_minutes:form.estimated_minutes ? Number(form.estimated_minutes) : null, deadline:form.deadline ? new Date(form.deadline).toISOString() : null } });
       setNotice(editing ? "Work opportunity updated." : "Work opportunity created.");
-      startNew(); await load();
+      setEditing(null); setForm(EMPTY); setShowForm(false); await load();
     } catch(e) { setError(e.message || "Could not save work opportunity."); }
     finally { setSaving(false); }
   }
@@ -83,7 +83,7 @@ export default function DailyWorkManager() {
         <div className="dwm-field full"><label>Detailed instructions</label><textarea value={form.instructions} onChange={e=>field("instructions",e.target.value)} placeholder="Steps, access details and quality requirements."/></div>
         <div className="dwm-field full"><label>Expected deliverable</label><input value={form.deliverable} onChange={e=>field("deliverable",e.target.value)} placeholder="e.g. Completed Google Sheet link and short completion note"/></div>
       </div>
-      <div className="dwm-form-actions"><button className="dwm-btn primary" disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Create opportunity"}</button><button type="button" className="dwm-btn" onClick={startNew}><X size={15}/> Clear form</button></div>
+      <div className="dwm-form-actions"><button className="dwm-btn primary" disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Create opportunity"}</button><button type="button" className="dwm-btn" onClick={()=>{setShowForm(false);setEditing(null);setForm(EMPTY);}}><X size={15}/> Cancel</button></div>
     </form>
     <div className="dwm-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search daily work..."/></div>
     {loading ? <p>Loading work opportunities...</p> : filtered.length ? filtered.map(task=><article className="dwm-task" key={task.id}><div><h3>{task.title}</h3><p>{task.description}</p><div className="dwm-meta"><span className="dwm-pill">{task.work_type}</span><span className={`dwm-pill ${task.status}`}>{task.status}</span><span>{task.currency} {Number(task.pay_amount).toLocaleString()}</span>{task.deadline && <span><CalendarClock size={12} style={{display:"inline",verticalAlign:"-2px"}}/> {new Date(task.deadline).toLocaleString()}</span>}</div></div><div className="dwm-row-actions"><button className="dwm-btn" onClick={()=>startEdit(task)}><Pencil size={14}/> Edit</button><select aria-label={`Status for ${task.title}`} value={task.status} onChange={e=>changeStatus(task,e.target.value)}>{STATUSES.map(x=><option key={x} value={x}>{x}</option>)}</select></div></article>) : <p>No work opportunities found. Add the first daily task above.</p>}
