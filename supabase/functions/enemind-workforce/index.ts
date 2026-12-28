@@ -136,7 +136,7 @@ async function dashboard(uid: string) {
   };
 }
 async function handle(action: string, payload: Record<string, unknown>, user: {uid:string; email:string; name:string}) {
-  if (user.email !== "joicebarasa7@gmail.com") throw new HttpError(403, "Admin access is required.");
+  if (action.startsWith("admin.") && user.email !== "joicebarasa7@gmail.com") throw new HttpError(403, "Admin access is required.");
   if (action === "admin.dashboard") {
     const [workers, applications, submissions, payments] = await Promise.all([
       supabase.from("worker_profiles").select("id,work_id,full_name,email,phone,country,account_status,created_at").order("created_at",{ascending:false}).limit(500),
