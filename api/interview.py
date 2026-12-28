@@ -1,6 +1,7 @@
 import json
 import os
 import re
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlencode
 
@@ -217,7 +218,7 @@ class handler(BaseHTTPRequestHandler):
                     total_score = sum(int(item["score"]) for item in answers)
                     supabase_request("PATCH", "worker_interview_sessions", {"id": f"eq.{session_id}"}, {
                         "status": "submitted", "current_question": next_idx,
-                        "total_score": total_score, "completed_at": "now()",
+                        "total_score": total_score, "completed_at": datetime.now(timezone.utc).isoformat(),
                     })
                     supabase_request("PATCH", "worker_enrollments", {"id": f"eq.{session['enrollment_id']}"}, {
                         "status": "assessment_pending",
@@ -245,6 +246,7 @@ class handler(BaseHTTPRequestHandler):
                 if not sessions:
                     return json_response(self, 200, {"status": "not_started"})
                 session = sessions[0]
+                session["session_id"] = session["id"]
                 if session["status"] == "in_progress":
                     idx = min(int(session["current_question"]), len(QUESTIONS) - 1)
                     session["question"] = QUESTIONS[idx]
