@@ -38,6 +38,7 @@ import {
 import { auth, googleProvider, authReady, firebaseConfigError } from "./firebase";
 import { getProducts, getCategories } from "./services/productService";
 import AdminDashboard from "./components/AdminDashboard";
+import WorkerDashboard from "./components/WorkerDashboard";
 import {
   WHATSAPP_NUMBER,
   productUrl,
@@ -80,6 +81,7 @@ function App() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [adminView, setAdminView] = useState(false);
+  const [workerView, setWorkerView] = useState(false);
   const [toast, setToast] = useState("");
 
   const [categories, setCategories] = useState([]);
@@ -537,7 +539,7 @@ Product link: ${productUrl(product)}`;
         <a
           className="brand"
           href="#"
-          onClick={() => setAdminView(false)}
+          onClick={() => { setAdminView(false); setWorkerView(false); }}
         >
           <img
             className="brand-logo"
@@ -569,6 +571,7 @@ Product link: ${productUrl(product)}`;
               onClick={() => {
                 setMenuOpen(false);
                 setAdminView(false);
+                setWorkerView(false);
               }}
             >
               {label}
@@ -601,6 +604,18 @@ Product link: ${productUrl(product)}`;
                 </span>
               </div>
 
+              <button
+                className="account-button"
+                onClick={() => {
+                  setWorkerView(!workerView);
+                  setAdminView(false);
+                  setSelectedProduct(null);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              >
+                {workerView ? "View Store" : "Worker Dashboard"}
+              </button>
+
               {isAdmin && (
                 <>
                   <span className="admin-label">Admin</span>
@@ -609,6 +624,7 @@ Product link: ${productUrl(product)}`;
                     className="account-button"
                     onClick={() => {
                       setAdminView(!adminView);
+                      setWorkerView(false);
                       setSelectedProduct(null);
                       window.scrollTo({
                         top: 0,
@@ -672,6 +688,8 @@ Product link: ${productUrl(product)}`;
 
       {isAdmin && adminView ? (
         <AdminDashboard user={user} />
+      ) : workerView ? (
+        <WorkerDashboard user={user} />
       ) : (
         <main>
           <section className="hero" id="discover">
