@@ -446,53 +446,59 @@ Product link: ${productUrl(product)}`;
 
   if (!user) {
     return (
-      <main className="auth-screen">
-        <div className="auth-brand">
-          <img src={`${import.meta.env.BASE_URL}enemind.jpg`} alt="Enemind logo" />
-          <span>enemind</span>
-        </div>
-        <section className="auth-panel">
-          <div className="auth-panel-heading">
-            <span className="auth-kicker">WELCOME TO ENEMIND</span>
-            <h1>{authMode === "signup" ? "Create your account" : "Welcome back"}</h1>
-            <p>{authMode === "signup" ? "Create an account to get started with Enemind." : "Sign in to continue to your Enemind account."}</p>
-          </div>
-          <button className="google-signin-button auth-google-button" onClick={handleGoogleSignIn} disabled={authLoading}>
-            <svg viewBox="0 0 48 48" aria-hidden="true">
-              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/>
-              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 38.04 46.98 31.85 46.98 24.55Z"/>
-              <path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.93 7.55 2.56 10.78l7.97-6.19Z"/>
-              <path fill="#34A853" d="M24 48c6.48 0 11.94-2.13 15.91-5.8l-7.73-6c-2.15 1.45-4.9 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.97 6.19C6.51 42.62 14.62 48 24 48Z"/>
-            </svg>
-            Continue with Google
-          </button>
-          <div className="auth-divider"><span>or continue with email</span></div>
-          <form className="auth-form" onSubmit={handleEmailAuth}>
-            <label htmlFor="auth-email">Email address</label>
-            <input id="auth-email" type="email" autoComplete="email" placeholder="you@example.com" value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} required />
-            <label htmlFor="auth-password">Password</label>
-            <div className="auth-password-wrap">
-              <input id="auth-password" type={showPassword ? "text" : "password"} autoComplete={authMode === "signup" ? "new-password" : "current-password"} placeholder="Enter your password" value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} required />
-              <button type="button" className="auth-show-password" onClick={() => setShowPassword(!showPassword)}>{showPassword ? "Hide" : "Show"}</button>
+      <div className="auth-page">
+        <header className="navbar auth-navbar">
+          <a className="brand" href="#" aria-label="Enemind home">
+            <img className="brand-logo" src={`${import.meta.env.BASE_URL}enemind.jpg`} alt="Enemind logo" />
+            <span>enemind</span>
+          </a>
+          <nav className="auth-nav-actions" aria-label="Account navigation">
+            <button type="button" className={authMode === "signin" ? "auth-nav-link active" : "auth-nav-link"} onClick={() => { setAuthMode("signin"); setAuthError(""); }}>Sign in</button>
+            <button type="button" className="auth-nav-create" onClick={() => { setAuthMode("signup"); setAuthError(""); }}>Create account</button>
+          </nav>
+        </header>
+        <main className="auth-screen">
+          <section className="auth-panel">
+            <div className="auth-panel-heading">
+              <span className="auth-kicker">WELCOME TO ENEMIND</span>
+              <h1>{authMode === "signup" ? "Create your account" : "Welcome back"}</h1>
+              <p>{authMode === "signup" ? "Join Enemind and get started." : "Sign in to continue to your Enemind account."}</p>
             </div>
-            {authMode === "signup" && (
-              <>
-                <label htmlFor="auth-confirm-password">Confirm password</label>
-                <input id="auth-confirm-password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Confirm your password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
-              </>
-            )}
-            {authError && <div className="auth-form-error" role="alert">{authError}</div>}
-            <button className="auth-submit-button" type="submit" disabled={authLoading}>{authMode === "signup" ? "Create account" : "Sign in"}</button>
-          </form>
-          {authMode === "signin" && <button className="auth-forgot-button" type="button" onClick={handlePasswordReset}>Forgot password?</button>}
-          <p className="auth-switch">{authMode === "signup" ? "Already have an account?" : "New to Enemind?"}{" "}
-            <button type="button" onClick={() => { setAuthMode(authMode === "signup" ? "signin" : "signup"); setAuthError(""); setConfirmPassword(""); }}>
-              {authMode === "signup" ? "Sign in" : "Create an account"}
+            <button className="google-signin-button auth-google-button" onClick={handleGoogleSignIn} disabled={authLoading}>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/>
+                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 38.04 46.98 31.85 46.98 24.55Z"/>
+                <path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.93 7.55 2.56 10.78l7.97-6.19Z"/>
+                <path fill="#34A853" d="M24 48c6.48 0 11.94-2.13 15.91-5.8l-7.73-6c-2.15 1.45-4.9 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.97 6.19C6.51 42.62 14.62 48 24 48Z"/>
+              </svg>
+              Continue with Google
             </button>
-          </p>
-        </section>
-        <p className="auth-legal">By continuing, you agree to use Enemind responsibly.</p>
-      </main>
+            <div className="auth-divider"><span>or continue with email</span></div>
+            <form className="auth-form" onSubmit={handleEmailAuth}>
+              <label htmlFor="auth-email">Email address</label>
+              <input id="auth-email" type="email" autoComplete="email" placeholder="you@example.com" value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} required />
+              <label htmlFor="auth-password">Password</label>
+              <div className="auth-password-wrap">
+                <input id="auth-password" type={showPassword ? "text" : "password"} autoComplete={authMode === "signup" ? "new-password" : "current-password"} placeholder="Enter your password" value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} required />
+                <button type="button" className="auth-show-password" onClick={() => setShowPassword(!showPassword)}>{showPassword ? "Hide" : "Show"}</button>
+              </div>
+              {authMode === "signup" && (
+                <>
+                  <label htmlFor="auth-confirm-password">Confirm password</label>
+                  <input id="auth-confirm-password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Confirm your password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
+                </>
+              )}
+              {authError && <div className="auth-form-error" role="alert">{authError}</div>}
+              <button className="auth-submit-button" type="submit" disabled={authLoading}>{authMode === "signup" ? "Create account" : "Sign in"}</button>
+            </form>
+            {authMode === "signin" && <button className="auth-forgot-button" type="button" onClick={handlePasswordReset}>Forgot password?</button>}
+            <p className="auth-switch">{authMode === "signup" ? "Already have an account?" : "New to Enemind?"}{" "}
+              <button type="button" onClick={() => { setAuthMode(authMode === "signup" ? "signin" : "signup"); setAuthError(""); setConfirmPassword(""); }}>{authMode === "signup" ? "Sign in" : "Create an account"}</button>
+            </p>
+          </section>
+          <p className="auth-legal">By continuing, you agree to use Enemind responsibly.</p>
+        </main>
+      </div>
     );
   }
 
