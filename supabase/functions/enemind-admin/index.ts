@@ -212,14 +212,18 @@ async function handleAction(action: string, payload: Record<string, unknown>, im
     const status = cleanText(payload.status || "draft", "Status", 20, true);
     const pay_amount = Number(payload.pay_amount ?? 0);
     const estimated_minutes = payload.estimated_minutes === "" || payload.estimated_minutes == null ? null : Number(payload.estimated_minutes);
+    const required_level = Number(payload.required_level ?? 1);
+    const worker_slots = payload.worker_slots === "" || payload.worker_slots == null ? null : Number(payload.worker_slots);
     const deadline = payload.deadline ? new Date(String(payload.deadline)) : null;
     if (!new Set(["Google Sheets","Data Entry","Data Cleaning","Research","Python","Other"]).has(work_type)) throw new HttpError(400, "Choose a valid work type.");
     if (!Number.isFinite(pay_amount) || pay_amount < 0 || pay_amount > 1000000000) throw new HttpError(400, "Enter a valid payment amount.");
     if (!new Set(["KES","USD"]).has(currency)) throw new HttpError(400, "Currency must be KES or USD.");
     if (!new Set(["draft","published","paused","closed"]).has(status)) throw new HttpError(400, "Invalid task status.");
     if (estimated_minutes !== null && (!Number.isInteger(estimated_minutes) || estimated_minutes < 1)) throw new HttpError(400, "Estimated minutes must be a positive whole number.");
+    if (!Number.isInteger(required_level) || required_level < 1 || required_level > 6) throw new HttpError(400, "Worker level must be between 1 and 6.");
+    if (worker_slots !== null && (!Number.isInteger(worker_slots) || worker_slots < 1)) throw new HttpError(400, "Worker slots must be a positive whole number.");
     if (deadline && Number.isNaN(deadline.getTime())) throw new HttpError(400, "Enter a valid deadline.");
-    const record = { title, work_type, description, instructions, deliverable, pay_amount, currency, estimated_minutes, deadline: deadline?.toISOString() ?? null, status, updated_at: new Date().toISOString() };
+    const record = { title, work_type, description, instructions, deliverable, pay_amount, currency, estimated_minutes, deadline: deadline?.toISOString() ?? null, required_level, worker_slots, status, updated_at: new Date().toISOString() };
     const result = id
       ? await supabase.from("work_tasks").update(record).eq("id", id).select().single()
       : await supabase.from("work_tasks").insert({ ...record, created_by: ADMIN_EMAIL }).select().single();
