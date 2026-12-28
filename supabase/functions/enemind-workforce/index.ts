@@ -203,15 +203,38 @@ async function verifyPaystackWebhook(request: Request, rawBody: string) {
 
 async function handle(action: string, payload: Record<string, unknown>, user: {uid:string; email:string; name:string}, request: Request) {
   if (action.startsWith("admin.") && user.email !== "joicebarasa7@gmail.com") throw new HttpError(403, "Admin access is required.");
+  if (action === "admin.interview.review") {
+    const sessionId = cleanText(payload.session_id, "Interview session", 80, true);
+    const decision = cleanText(payload.decision, "Interview decision", 30, true);
+    const feedback = cleanText(payload.feedback, "Feedback", 3000);
+    if (!["approved", "needs_follow_up", "not_approved"].includes(decision)) throw new HttpError(400, "Choose a valid interview decision.");
+    if (decision !== "approved" && !feedback) throw new HttpError(400, "Add feedback for this decision.");
+    const { data: session, error: sessionError } = await supabase.from("worker_interview_sessions")
+      .select("id,worker_id,enrollment_id,status").eq("id", sessionId).eq("status", "submitted").maybeSingle();
+    if (sessionError) throw new HttpError(502, sessionError.message);
+    if (!session) throw new HttpError(404, "Submitted interview was not found.");
+    const { data, error } = await supabase.from("worker_interview_sessions").update({
+      status: "reviewed", admin_decision: decision, admin_feedback: feedback || null,
+      reviewed_by: user.email, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    }).eq("id", sessionId).eq("status", "submitted").select().single();
+    if (error) throw new HttpError(502, error.message);
+    const enrollmentStatus = decision === "approved" ? "qualified" : decision === "not_approved" ? "not_qualified" : "assessment_pending";
+    const { error: enrollmentError } = await supabase.from("worker_enrollments")
+      .update({ status: enrollmentStatus, updated_at: new Date().toISOString() })
+      .eq("id", session.enrollment_id).eq("worker_id", session.worker_id);
+    if (enrollmentError) throw new HttpError(502, enrollmentError.message);
+    return data;
+  }
   if (action === "admin.dashboard") {
-    const [workers, applications, submissions, payments] = await Promise.all([
+    const [workers, applications, submissions, payments, interviews] = await Promise.all([
       supabase.from("worker_profiles").select("id,work_id,full_name,email,phone,country,account_status,created_at").order("created_at",{ascending:false}).limit(500),
       supabase.from("work_applications").select("id,status,cover_note,applied_at,reviewed_at,worker_profiles(work_id,full_name,email,country),work_tasks(title,work_type,pay_amount,currency,required_level)").order("applied_at",{ascending:false}).limit(500),
       supabase.from("work_submissions").select("id,status,submission_text,attachment_url,admin_feedback,submitted_at,reviewed_at,worker_profiles(work_id,full_name,email),work_applications(work_tasks(title,pay_amount,currency))").order("submitted_at",{ascending:false}).limit(500),
       supabase.from("worker_payments").select("id,purpose,amount,currency,status,provider_reference,created_at,worker_profiles(work_id,full_name,email)").order("created_at",{ascending:false}).limit(500),
+      supabase.from("worker_interview_sessions").select("id,level,status,total_score,started_at,completed_at,admin_decision,admin_feedback,worker_profiles(work_id,full_name,email,country),worker_interview_answers(question_index,question,answer,score,rubric_feedback)").order("created_at",{ascending:false}).limit(500),
     ]);
-    for (const result of [workers,applications,submissions,payments]) if (result.error) throw new HttpError(502,result.error.message);
-    return {workers:workers.data??[],applications:applications.data??[],submissions:submissions.data??[],payments:payments.data??[]};
+    for (const result of [workers,applications,submissions,payments,interviews]) if (result.error) throw new HttpError(502,result.error.message);
+    return {workers:workers.data??[],applications:applications.data??[],submissions:submissions.data??[],payments:payments.data??[],interviews:interviews.data??[]};
   }
   if (action === "admin.application.review") {
     const id = cleanText(payload.application_id,"Application",80,true);
