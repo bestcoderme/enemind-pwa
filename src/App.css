@@ -1785,22 +1785,21 @@ img { max-width: 100%; }
   flex: 0 0 29px;
 }
 .sheets-logo svg { filter: drop-shadow(0 2px 5px rgba(52,168,83,.18)); }
-.safaricom-logo svg { width: 34px; flex-basis: 34px; }
+
 @media (max-width: 420px) {
   .auth-partner-logos { gap: 15px; margin-bottom: 21px; }
   .auth-partner-logo { gap: 5px; font-size: 10px; }
   .auth-partner-logo svg { width: 24px; height: 24px; flex-basis: 24px; }
-  .safaricom-logo svg { width: 28px; flex-basis: 28px; }
+
 }
 
-.auth-partner-logo.safaricom-logo img {
+.auth-partner-logo.airtel-logo img {
   display: block;
-  width: 78px;
-  height: 29px;
+  width: 34px;
+  height: 34px;
   object-fit: contain;
-  background: #fff;
-  border-radius: 4px;
-  padding: 2px 4px;
+  flex: 0 0 34px;
+  filter: drop-shadow(0 2px 5px rgba(242, 16, 22, .18));
 }
 .auth-partner-logo.vscode-logo svg {
   width: 29px;
@@ -1808,9 +1807,10 @@ img { max-width: 100%; }
   flex-basis: 29px;
 }
 @media (max-width: 420px) {
-  .auth-partner-logo.safaricom-logo img {
-    width: 66px;
-    height: 25px;
+  .auth-partner-logo.airtel-logo img {
+    width: 29px;
+    height: 29px;
+    flex-basis: 29px;
   }
   .auth-partner-logo.vscode-logo svg {
     width: 24px;
