@@ -39,7 +39,7 @@ import { auth, googleProvider, authReady, firebaseConfigError } from "./firebase
 import { getProducts, getCategories } from "./services/productService";
 import AdminDashboard from "./components/AdminDashboard";
 import CampusDashboard from "./components/CampusDashboard";
-import { pesapalApi } from "./services/campusApi";
+import { paystackApi } from "./services/campusApi";
 import {
   WHATSAPP_NUMBER,
   productUrl,
@@ -107,9 +107,9 @@ function App() {
     const paymentState = params.get("payment");
     if (!reference || !paymentState || !user) return;
     let active = true;
-    if (paymentState === "pesapal") {
-      pesapalApi("verify", { reference })
-        .then((result) => { if (active) setToast(result.status === "completed" ? "Pesapal payment confirmed. Your service has been activated." : "Payment status: " + result.status + "."); })
+    if (paymentState === "paystack") {
+      paystackApi("verify", { reference })
+        .then((result) => { if (active) setToast(result.status === "completed" ? "Paystack payment confirmed. Your service has been activated." : "Payment status: " + result.status + "."); })
         .catch((error) => { if (active) setToast(error.message || "We could not verify your payment yet."); })
         .finally(() => { if (active) window.history.replaceState({}, document.title, window.location.pathname); });
     } else if (paymentState === "cancelled") {
@@ -428,7 +428,7 @@ function App() {
   const orderProduct = async (product) => {
     try {
       if (!product.databaseId) throw new Error("This resource is not available for online checkout.");
-      const checkout = await pesapalApi("initialize", {
+      const checkout = await paystackApi("initialize", {
         purpose: "library_purchase",
         product_id: product.databaseId,
       });
