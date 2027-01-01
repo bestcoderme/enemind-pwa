@@ -18,4 +18,4 @@ async function callFunction(name, action, payload = {}) {
 }
 
 export const campusApi = (action, payload = {}) => callFunction("enemind-campus", action, payload);
-export const pesapalApi = (action, payload = {}) => callFunction("enemind-payments", action, payload);
+export const paystackApi = (action, payload = {}) => callFunction("enemind-payments", action, payload);
