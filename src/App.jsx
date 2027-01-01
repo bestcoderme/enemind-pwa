@@ -915,8 +915,8 @@ function App() {
                       className="primary-button"
                       onClick={() => orderProduct(selectedProduct)}
                     >
-                      <MessageCircle size={18} />
-                      Order on WhatsApp
+                      <Wallet size={18} />
+                      Pay securely with Pesapal
                     </button>
 
                     <p className="share-note">
