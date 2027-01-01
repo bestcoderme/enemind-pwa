@@ -217,7 +217,8 @@ async function handle(uid:string,action:string,p:any){
   const {data,error}=await db.from("academic_directory_submissions").update({status,institution_approved_by:uid,institution_approved_at:new Date().toISOString(),institution_feedback:feedback||null,published_entity_id:publishedId,updated_at:new Date().toISOString()}).eq("id",id).select().single();
   if(error)throw new ApiError(502,error.message);return data;
  }
-\n throw new ApiError(400,"Unknown Enemind campus action.");
+
+ throw new ApiError(400,"Unknown Enemind campus action.");
 }
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
