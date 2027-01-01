@@ -217,11 +217,15 @@ async function handle(uid:string,action:string,p:any){
   const directoryIds=[...new Set((directorySlots||[]).map((x:any)=>x.university_id))];
   const courseIds=[...new Set((courseSlots||[]).map((x:any)=>x.course_id))];
   if(!directoryIds.length&&!courseIds.length)return [];
-  let q=db.from("academic_directory_submissions").select("id,university_id,campus_id,course_id,submitted_by,submitted_by_uid,entity_type,operation,proposed_data,rationale,status,peer_feedback,published_entity_id,created_at,updated_at").eq("status",str(p.status||"pending_peer_review",50)).order("created_at",{ascending:false}).limit(200);
-  if(directoryIds.length)q=q.in("university_id",directoryIds);
-  else q=q.in("course_id",courseIds);
-  const {data,error}=await q;if(error)throw new ApiError(502,error.message);
-  return (data||[]).filter((item:any)=>item.entity_type==="unit"?courseIds.includes(item.course_id):directoryIds.includes(item.university_id));
+  const status=str(p.status||"pending_peer_review",50);
+  const selectFields="id,university_id,campus_id,course_id,submitted_by,submitted_by_uid,entity_type,operation,proposed_data,rationale,status,peer_feedback,published_entity_id,created_at,updated_at";
+  const queries:Promise<any>[]=[];
+  if(directoryIds.length)queries.push(db.from("academic_directory_submissions").select(selectFields).eq("status",status).in("university_id",directoryIds).order("created_at",{ascending:false}).limit(200));
+  if(courseIds.length)queries.push(db.from("academic_directory_submissions").select(selectFields).eq("status",status).in("course_id",courseIds).eq("entity_type","unit").order("created_at",{ascending:false}).limit(200));
+  const results=await Promise.all(queries);
+  for(const result of results)if(result.error)throw new ApiError(502,result.error.message);
+  const combined=results.flatMap((result:any)=>result.data||[]);
+  return [...new Map(combined.map((item:any)=>[item.id,item])).values()];
  }
  if(action==="directory.submissions.peer_review"){
   await activeMembership(profile.id);
