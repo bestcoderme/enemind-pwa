@@ -47,6 +47,20 @@ async function dashboard(uid:string){
 }
 async function handle(uid:string,action:string,p:any){
  if(action==="dashboard")return await dashboard(uid);
+ if(action==="student.signal.record"){
+  const allowed=["institution_selected","course_selected","unit_searched","library_search","directory_request_submitted","resource_contributed"];
+  const eventType=str(p.event_type,40);
+  if(!allowed.includes(eventType))throw new ApiError(400,"Unsupported student activity signal.");
+  const universityId=str(p.university_id,80)||null,courseId=str(p.course_id,80)||null,unitCode=str(p.unit_code,80)||null;
+  if(universityId){const {data,error}=await db.from("universities").select("id").eq("id",universityId).maybeSingle();if(error)throw new ApiError(502,error.message);if(!data)throw new ApiError(400,"Unknown institution.");}
+  if(courseId){const {data,error}=await db.from("academic_courses").select("id,university_id").eq("id",courseId).maybeSingle();if(error)throw new ApiError(502,error.message);if(!data||(universityId&&data.university_id!==universityId))throw new ApiError(400,"Course does not match the selected institution.");}
+  const raw=p.metadata&&typeof p.metadata==="object"&&!Array.isArray(p.metadata)?p.metadata:{};
+  const metadata:Record<string,string|number|boolean|null>={};
+  for(const key of ["query_length","result_count","source","record_type"])if(["string","number","boolean"].includes(typeof raw[key]))metadata[key]=typeof raw[key]==="string"?str(raw[key],80):raw[key];
+  const {error}=await db.from("student_data_signals").insert({firebase_uid:uid,event_type:eventType,university_id:universityId,course_id:courseId,unit_code:unitCode,metadata});
+  if(error)throw new ApiError(502,error.message);
+  return {recorded:true};
+ }
  if(action==="universities.list"){
   const {data,error}=await db.from("universities").select("id,name,campus_name,website,institution_type,recognition_year").eq("country","Kenya").eq("status","active").order("institution_type").order("name");
   if(error)throw new ApiError(502,error.message);return data||[];
