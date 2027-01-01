@@ -104,6 +104,21 @@ async function handle(uid:string,action:string,p:any){
   if(error)throw new ApiError(502,error.message);return data||[];
  }
  const profile=await profileFor(uid);
+ if(action==="directory.worker.apply"){
+  await activeMembership(profile.id);
+  const universityId=str(p.university_id,80);if(!universityId)throw new ApiError(400,"Choose a university or institution.");
+  const {data:university,error:ue}=await db.from("universities").select("id").eq("id",universityId).eq("status","active").maybeSingle();
+  if(ue)throw new ApiError(502,ue.message);if(!university)throw new ApiError(404,"Institution not found.");
+  const {data:existing,error:ee}=await db.from("university_directory_worker_slots").select("*").eq("university_id",universityId).eq("worker_id",profile.id).maybeSingle();
+  if(ee)throw new ApiError(502,ee.message);if(existing)return existing;
+  for(let slot=1;slot<=5;slot++){
+   const {data:assigned,error}=await db.from("university_directory_worker_slots").insert({university_id:universityId,worker_id:profile.id,slot_number:slot,status:"active",assigned_at:new Date().toISOString()}).select().single();
+   if(!error)return assigned;
+   if(error.code!=="23505")throw new ApiError(502,error.message);
+  }
+  const {data:waitlisted,error}=await db.from("university_directory_worker_slots").insert({university_id:universityId,worker_id:profile.id,status:"waitlisted"}).select().single();
+  if(error)throw new ApiError(502,error.message);return waitlisted;
+ }
  if(action==="worker.apply"){
   await activeMembership(profile.id);
   const courseId=str(p.course_id,80);if(!courseId)throw new ApiError(400,"Choose a course.");
@@ -158,13 +173,19 @@ async function handle(uid:string,action:string,p:any){
  }
 
  if(action==="directory.submissions.list"){
-  const {data:slots,error:slotErr}=await db.from("course_worker_slots").select("academic_courses!inner(university_id)").eq("worker_id",profile.id).eq("status","active");
-  if(slotErr)throw new ApiError(502,slotErr.message);
-  const ids=[...new Set((slots||[]).map((x:any)=>x.academic_courses?.university_id).filter(Boolean))];
-  if(!ids.length)return [];
-  let q=db.from("academic_directory_submissions").select("id,university_id,campus_id,course_id,submitted_by,submitted_by_uid,entity_type,operation,proposed_data,rationale,status,peer_feedback,published_entity_id,created_at,updated_at").in("university_id",ids).order("created_at",{ascending:false}).limit(100);
-  if(p.status)q=q.eq("status",str(p.status,50));
-  const {data,error}=await q;if(error)throw new ApiError(502,error.message);return data||[];
+  const [{data:directorySlots,error:dsErr},{data:courseSlots,error:csErr}]=await Promise.all([
+   db.from("university_directory_worker_slots").select("university_id").eq("worker_id",profile.id).eq("status","active"),
+   db.from("course_worker_slots").select("course_id,academic_courses!inner(university_id)").eq("worker_id",profile.id).eq("status","active")
+  ]);
+  if(dsErr)throw new ApiError(502,dsErr.message);if(csErr)throw new ApiError(502,csErr.message);
+  const directoryIds=[...new Set((directorySlots||[]).map((x:any)=>x.university_id))];
+  const courseIds=[...new Set((courseSlots||[]).map((x:any)=>x.course_id))];
+  if(!directoryIds.length&&!courseIds.length)return [];
+  let q=db.from("academic_directory_submissions").select("id,university_id,campus_id,course_id,submitted_by,submitted_by_uid,entity_type,operation,proposed_data,rationale,status,peer_feedback,published_entity_id,created_at,updated_at").eq("status",str(p.status||"pending_peer_review",50)).order("created_at",{ascending:false}).limit(200);
+  if(directoryIds.length)q=q.in("university_id",directoryIds);
+  else q=q.in("course_id",courseIds);
+  const {data,error}=await q;if(error)throw new ApiError(502,error.message);
+  return (data||[]).filter((item:any)=>item.entity_type==="unit"?courseIds.includes(item.course_id):directoryIds.includes(item.university_id));
  }
  if(action==="directory.submissions.peer_review"){
   await activeMembership(profile.id);
@@ -176,10 +197,13 @@ async function handle(uid:string,action:string,p:any){
   if(ierr)throw new ApiError(502,ierr.message);if(!item)throw new ApiError(404,"Proposal not found.");
   if(item.submitted_by===profile.id||item.submitted_by_uid===uid)throw new ApiError(403,"You cannot review your own proposal.");
   if(item.status!=="pending_peer_review")throw new ApiError(409,"This proposal is not awaiting peer review.");
-  const {data:slots,error:serr}=await db.from("course_worker_slots").select("course_id,academic_courses!inner(university_id)").eq("worker_id",profile.id).eq("status","active");
-  if(serr)throw new ApiError(502,serr.message);
-  if(!(slots||[]).some((x:any)=>x.academic_courses?.university_id===item.university_id))throw new ApiError(403,"Only an active course worker at this institution can peer-review this proposal.");
-  if(item.entity_type==="unit"&&!slots.some((x:any)=>x.course_id===item.course_id))throw new ApiError(403,"Only a worker assigned to this course can verify its units.");
+  if(item.entity_type==="unit"){
+   const {data:slot,error:serr}=await db.from("course_worker_slots").select("id").eq("worker_id",profile.id).eq("course_id",item.course_id).eq("status","active").maybeSingle();
+   if(serr)throw new ApiError(502,serr.message);if(!slot)throw new ApiError(403,"Only one of the five active workers assigned to this course can verify its units.");
+  }else{
+   const {data:slot,error:serr}=await db.from("university_directory_worker_slots").select("id").eq("worker_id",profile.id).eq("university_id",item.university_id).eq("status","active").maybeSingle();
+   if(serr)throw new ApiError(502,serr.message);if(!slot)throw new ApiError(403,"Only one of the five active institution directory workers can verify this record.");
+  }
   const {error:rerr}=await db.from("academic_directory_reviews").insert({submission_id:id,reviewer_id:profile.id,decision,accuracy_score:scores[0],evidence_score:scores[1],completeness_score:scores[2],feedback});
   if(rerr)throw new ApiError(rerr.code==="23505"?409:502,rerr.code==="23505"?"You have already reviewed this proposal.":rerr.message);
   let publishedId:string|null=null;
