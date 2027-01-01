@@ -49,5 +49,5 @@ Follow [PAYSTACK_SETUP.md](./PAYSTACK_SETUP.md) to configure test/live credentia
 ## Supabase Edge Functions
 
 - `enemind-campus`: course teams, library submissions, peer review and approved-resource search.
-- `enemind-payments`: Pesapal checkout, transaction verification and IPN processing.
+- `enemind-payments`: Paystack checkout, transaction verification and webhook processing.
 - `enemind-workforce`: legacy workforce and interview workflows retained during migration.
