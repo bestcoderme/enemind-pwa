@@ -239,7 +239,7 @@ async function handle(uid:string,action:string,p:any){
   if(!directoryIds.length&&!courseIds.length)return [];
   const status=str(p.status||"pending_peer_review",50);
   const selectFields="id,university_id,campus_id,course_id,submitted_by,submitted_by_uid,entity_type,operation,proposed_data,rationale,status,peer_feedback,published_entity_id,created_at,updated_at";
-  const queries:Promise<any>[]=[];
+  const queries:any[]=[];
   if(directoryIds.length)queries.push(db.from("academic_directory_submissions").select(selectFields).eq("status",status).in("university_id",directoryIds).order("created_at",{ascending:false}).limit(200));
   if(courseIds.length)queries.push(db.from("academic_directory_submissions").select(selectFields).eq("status",status).in("course_id",courseIds).eq("entity_type","unit").order("created_at",{ascending:false}).limit(200));
   const results=await Promise.all(queries);
