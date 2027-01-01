@@ -4,18 +4,14 @@ import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const FIREBASE_PROJECT_ID = Deno.env.get("FIREBASE_PROJECT_ID")!;
-const PESAPAL_KEY = Deno.env.get("PESAPAL_CONSUMER_KEY") || "";
-const PESAPAL_SECRET = Deno.env.get("PESAPAL_CONSUMER_SECRET") || "";
-const PESAPAL_IPN_ID = Deno.env.get("PESAPAL_IPN_ID") || "";
-const PESAPAL_BASE = (Deno.env.get("PESAPAL_BASE_URL") || "https://cybqa.pesapal.com/pesapalv3").replace(/\/$/, "");
+const PAYSTACK_SECRET_KEY = Deno.env.get("PAYSTACK_SECRET_KEY") || "";
+const PAYSTACK_WEBHOOK_SIGNING_SECRET = Deno.env.get("PAYSTACK_WEBHOOK_SIGNING_SECRET") || "";
 const APP_URL = (Deno.env.get("APP_BASE_URL") || "https://enemindcompany.co.ke").replace(/\/$/, "");
-
 if (!SUPABASE_URL || !SERVICE_KEY || !FIREBASE_PROJECT_ID) throw new Error("Missing Supabase or Firebase configuration.");
 
 const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 const jwks = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
-const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Vary": "Origin" };
-
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
 class ApiError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const clean = (v: unknown, max = 180) => typeof v === "string" ? v.trim().slice(0, max) : "";
@@ -30,39 +26,35 @@ async function userFrom(req: Request) {
   } catch { throw new ApiError(401, "Your sign-in session has expired. Sign in again."); }
 }
 
-async function pesapalToken() {
-  if (!PESAPAL_KEY || !PESAPAL_SECRET || !PESAPAL_IPN_ID) throw new ApiError(503, "Pesapal is not fully configured. Payment setup is pending.");
-  const response = await fetch(PESAPAL_BASE + "/api/Auth/RequestToken", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify({ consumer_key: PESAPAL_KEY, consumer_secret: PESAPAL_SECRET }) });
-  const result = await response.json();
-  if (!response.ok || result?.status !== "200" || !result?.token) throw new ApiError(502, result?.message || "Pesapal authentication failed.");
-  return result.token as string;
+async function paystackRequest(path: string, init: RequestInit = {}) {
+  if (!PAYSTACK_SECRET_KEY) throw new ApiError(503, "Paystack is not configured yet. Payment setup is pending.");
+  const response = await fetch("https://api.paystack.co" + path, {
+    ...init,
+    headers: { Authorization: "Bearer " + PAYSTACK_SECRET_KEY, "Content-Type": "application/json", ...(init.headers || {}) },
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result?.status !== true) throw new ApiError(502, result?.message || "Paystack request failed.");
+  return result.data;
 }
 
-async function fetchPesapalStatus(trackingId: string) {
-  const token = await pesapalToken();
-  const url = new URL(PESAPAL_BASE + "/api/Transactions/GetTransactionStatus");
-  url.searchParams.set("orderTrackingId", trackingId);
-  const response = await fetch(url, { headers: { Accept: "application/json", Authorization: "Bearer " + token } });
-  const result = await response.json();
-  if (!response.ok || result?.status !== "200") throw new ApiError(502, result?.error?.message || "Could not verify the Pesapal transaction.");
-  return result;
-}
-
-async function applyVerifiedPayment(payment: any, status: any) {
-  const statusCode = Number(status.status_code);
-  if (Number(status.amount) !== Number(payment.amount) || String(status.currency).toUpperCase() !== String(payment.currency).toUpperCase()) {
-    throw new ApiError(409, "The verified Pesapal amount or currency does not match this order.");
+async function applyVerifiedPayment(payment: any, verified: any) {
+  if (Number(verified.amount) !== Math.round(Number(payment.amount) * 100) || String(verified.currency).toUpperCase() !== String(payment.currency).toUpperCase()) {
+    throw new ApiError(409, "The verified Paystack amount or currency does not match this order.");
   }
-  const nextStatus = statusCode === 1 ? "completed" : statusCode === 2 ? "failed" : statusCode === 3 ? "reversed" : "pending";
+  const transactionStatus = String(verified.status || "").toLowerCase();
+  const nextStatus = transactionStatus === "success" ? "completed" : ["failed", "abandoned", "reversed"].includes(transactionStatus) ? transactionStatus : "pending";
+  const wasCompleted = payment.status === "completed";
   const { error } = await db.from("enemind_payments").update({
     status: nextStatus,
-    pesapal_payment_method: clean(status.payment_method, 80) || null,
-    verified_at: statusCode === 1 ? new Date().toISOString() : null,
+    paystack_transaction_id: verified.id == null ? null : String(verified.id),
+    paystack_channel: clean(verified.channel, 80) || null,
+    verified_at: nextStatus === "completed" ? (payment.verified_at || new Date().toISOString()) : null,
     updated_at: new Date().toISOString(),
-    metadata: { ...(payment.metadata || {}), confirmation_code: clean(status.confirmation_code, 100), payment_status_description: clean(status.payment_status_description, 80) },
+    metadata: { ...(payment.metadata || {}), gateway_status: transactionStatus, gateway_message: clean(verified.gateway_response, 200), paid_at: verified.paid_at || null },
   }).eq("id", payment.id);
   if (error) throw new ApiError(502, error.message);
-  if (nextStatus === "completed") {
+
+  if (nextStatus === "completed" && !wasCompleted) {
     const meta = payment.metadata || {};
     if (payment.purpose === "library_worker_membership" && payment.worker_id) {
       const { error: membershipError } = await db.from("library_worker_memberships").upsert({
@@ -87,6 +79,8 @@ async function createOrder(user: { uid: string; email: string; name: string }, p
   let workerId: string | null = null;
   let metadata: Record<string, unknown> = {};
   let subscriptionId: string | null = null;
+  let customerEmail = user.email;
+  let customerName = user.name;
 
   if (purpose === "library_worker_membership") {
     const { data: profile, error } = await db.from("worker_profiles").select("id,full_name,email,phone").eq("firebase_uid", user.uid).maybeSingle();
@@ -97,6 +91,8 @@ async function createOrder(user: { uid: string; email: string; name: string }, p
     workerId = profile.id;
     amount = 550;
     description = "ENEMIND Library Worker Membership";
+    customerEmail = customerEmail || profile.email || "";
+    customerName = customerName || profile.full_name || "";
     metadata = { worker_id: profile.id, full_name: profile.full_name };
   } else if (purpose === "attachment_student_annual" || purpose === "attachment_lecturer_annual") {
     const subscriberType = purpose === "attachment_student_annual" ? "student" : "lecturer";
@@ -114,14 +110,15 @@ async function createOrder(user: { uid: string; email: string; name: string }, p
     const { data: product, error } = await db.from("products").select("id,title,price,currency,status").eq("id", productId).eq("status", "published").maybeSingle();
     if (error) throw new ApiError(502, error.message);
     if (!product) throw new ApiError(404, "This library item is not available for purchase.");
-    if (String(product.currency || "KES").toUpperCase() !== "KES") throw new ApiError(400, "Only KES products are currently supported by this checkout.");
+    if (String(product.currency || "KES").toUpperCase() !== "KES") throw new ApiError(400, "This Paystack checkout currently supports KES-priced products only.");
     amount = Number(product.price);
     description = ("ENEMIND: " + product.title).slice(0, 95);
     metadata = { product_id: product.id, product_title: product.title };
   } else {
     throw new ApiError(400, "Unsupported payment purpose.");
   }
-  if (!user.email) throw new ApiError(400, "Your account needs an email address for Pesapal checkout.");
+  if (!customerEmail) throw new ApiError(400, "Add an email address to your Enemind account before paying.");
+  if (!Number.isFinite(amount) || amount <= 0) throw new ApiError(400, "The payment amount is invalid.");
 
   const merchantReference = "ENM-" + crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase();
   const { data: payment, error: paymentError } = await db.from("enemind_payments").insert({
@@ -130,67 +127,92 @@ async function createOrder(user: { uid: string; email: string; name: string }, p
   }).select("*").single();
   if (paymentError) throw new ApiError(502, paymentError.message);
 
-  const token = await pesapalToken();
-  const nameParts = (user.name || "ENEMIND Customer").trim().split(/\s+/);
-  const orderResponse = await fetch(PESAPAL_BASE + "/api/Transactions/SubmitOrderRequest", {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: "Bearer " + token },
-    body: JSON.stringify({
-      id: merchantReference, currency: "KES", amount, description,
-      callback_url: APP_URL + "/?payment=pesapal&reference=" + encodeURIComponent(merchantReference),
-      cancellation_url: APP_URL + "/?payment=cancelled&reference=" + encodeURIComponent(merchantReference),
-      notification_id: PESAPAL_IPN_ID,
-      billing_address: { email_address: user.email, phone_number: clean(payload.phone, 40), country_code: "KE", first_name: nameParts[0] || "ENEMIND", last_name: nameParts.slice(1).join(" ") || "User" },
-    }),
-  });
-  const order = await orderResponse.json();
-  if (!orderResponse.ok || order?.status !== "200" || !order?.order_tracking_id || !order?.redirect_url) {
+  try {
+    const initialized = await paystackRequest("/transaction/initialize", {
+      method: "POST",
+      body: JSON.stringify({
+        email: customerEmail,
+        amount: String(Math.round(amount * 100)),
+        currency: "KES",
+        reference: merchantReference,
+        callback_url: APP_URL + "/?payment=paystack&reference=" + encodeURIComponent(merchantReference),
+        metadata: { custom_fields: [{ display_name: "Enemind service", variable_name: "enemind_service", value: purpose }, { display_name: "Account name", variable_name: "account_name", value: customerName || "Enemind customer" }] },
+      }),
+    });
+    const { error: updateError } = await db.from("enemind_payments").update({ updated_at: new Date().toISOString(), metadata: { ...metadata, paystack_access_code: initialized.access_code } }).eq("id", payment.id);
+    if (updateError) throw new ApiError(502, updateError.message);
+    return { redirect_url: initialized.authorization_url, reference: merchantReference, amount, currency: "KES", purpose };
+  } catch (error) {
     await db.from("enemind_payments").update({ status: "failed", updated_at: new Date().toISOString() }).eq("id", payment.id);
-    throw new ApiError(502, order?.error?.message || "Pesapal could not create the checkout.");
+    throw error;
   }
-  const { error: updateError } = await db.from("enemind_payments").update({ pesapal_tracking_id: order.order_tracking_id, updated_at: new Date().toISOString() }).eq("id", payment.id);
-  if (updateError) throw new ApiError(502, updateError.message);
-  return { redirect_url: order.redirect_url, reference: merchantReference, amount, currency: "KES", purpose };
 }
 
 async function verifyByReference(uid: string, reference: string) {
   const { data: payment, error } = await db.from("enemind_payments").select("*").eq("merchant_reference", reference).eq("firebase_uid", uid).maybeSingle();
   if (error) throw new ApiError(502, error.message);
   if (!payment) throw new ApiError(404, "Payment reference not found.");
-  if (!payment.pesapal_tracking_id) return { status: payment.status, reference };
-  const verified = await fetchPesapalStatus(payment.pesapal_tracking_id);
+  const verified = await paystackRequest("/transaction/verify/" + encodeURIComponent(reference));
+  if (String(verified.reference) !== reference) throw new ApiError(409, "Paystack returned a different transaction reference.");
   return await applyVerifiedPayment(payment, verified);
 }
 
-async function processIpn(url: URL) {
-  const trackingId = url.searchParams.get("OrderTrackingId") || "";
-  const merchantReference = url.searchParams.get("OrderMerchantReference") || "";
-  const notificationType = url.searchParams.get("OrderNotificationType") || "IPNCHANGE";
-  if (!trackingId || !merchantReference) return json(400, { orderNotificationType: notificationType, orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 500 });
-  const { data: payment, error } = await db.from("enemind_payments").select("*").eq("merchant_reference", merchantReference).eq("pesapal_tracking_id", trackingId).maybeSingle();
-  if (error || !payment) return json(404, { orderNotificationType: notificationType, orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 500 });
+async function hmacHex(secret: string, message: string) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-512" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
+  return Array.from(new Uint8Array(signature)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function constantTimeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+async function validWebhook(req: Request, rawBody: string) {
+  const modern = req.headers.get("paystack-signature");
+  if (modern && PAYSTACK_WEBHOOK_SIGNING_SECRET) {
+    const parts = modern.split(",").map(x => x.trim());
+    const timestamp = parts.find(x => x.startsWith("t="))?.slice(2) || "";
+    const signatures = parts.filter(x => x.startsWith("v1=")).map(x => x.slice(3).split(":").at(-1) || "");
+    const time = Number(timestamp);
+    if (!Number.isFinite(time) || Math.abs(Date.now() / 1000 - time) > 300) return false;
+    const expected = await hmacHex(PAYSTACK_WEBHOOK_SIGNING_SECRET, timestamp + "." + rawBody);
+    return signatures.some(sig => /^[a-f0-9]{128}$/.test(sig) && constantTimeEqual(sig, expected));
+  }
+  const legacy = req.headers.get("x-paystack-signature") || "";
+  if (legacy && PAYSTACK_SECRET_KEY) {
+    const expected = await hmacHex(PAYSTACK_SECRET_KEY, rawBody);
+    return /^[a-f0-9]{128}$/.test(legacy) && constantTimeEqual(legacy, expected);
+  }
+  return false;
+}
+
+async function processWebhook(req: Request) {
+  const rawBody = await req.text();
+  if (!await validWebhook(req, rawBody)) return json(401, { ok: false, error: "Invalid Paystack webhook signature." });
+  let event: any;
+  try { event = JSON.parse(rawBody); } catch { return json(400, { ok: false, error: "Invalid webhook JSON." }); }
+  if (event.event !== "charge.success") return json(200, { ok: true, ignored: true });
+  const reference = clean(event.data?.reference, 80);
+  if (!reference) return json(400, { ok: false, error: "Missing transaction reference." });
+  const { data: payment, error } = await db.from("enemind_payments").select("*").eq("merchant_reference", reference).maybeSingle();
+  if (error) return json(500, { ok: false, error: "Could not load payment record." });
+  if (!payment) return json(200, { ok: true, ignored: true });
   try {
-    const verified = await fetchPesapalStatus(trackingId);
+    const verified = await paystackRequest("/transaction/verify/" + encodeURIComponent(reference));
+    if (String(verified.reference) !== reference) throw new ApiError(409, "Transaction reference mismatch.");
     await applyVerifiedPayment(payment, verified);
-    return json(200, { orderNotificationType: notificationType, orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 200 });
+    return json(200, { ok: true });
   } catch (error) {
-    console.error("Pesapal IPN processing failed", error);
-    return json(500, { orderNotificationType: notificationType, orderTrackingId: trackingId, orderMerchantReference: merchantReference, status: 500 });
+    console.error("ENEMIND Paystack webhook processing failed", error);
+    return json(500, { ok: false, error: "Payment verification is temporarily unavailable." });
   }
 }
 
 Deno.serve(async (req: Request) => {
   const url = new URL(req.url);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (url.pathname.endsWith("/ipn") && (req.method === "GET" || req.method === "POST")) {
-    if (req.method === "POST") {
-      const body = await req.json().catch(() => ({}));
-      for (const key of ["OrderTrackingId","OrderMerchantReference","OrderNotificationType"]) {
-        if (body[key]) url.searchParams.set(key, String(body[key]));
-      }
-    }
-    return await processIpn(url);
-  }
+  if (url.pathname.endsWith("/webhook") && req.method === "POST") return await processWebhook(req);
   if (req.method !== "POST") return json(405, { ok: false, error: "Method not allowed." });
   try {
     const user = await userFrom(req);
@@ -205,7 +227,7 @@ Deno.serve(async (req: Request) => {
     throw new ApiError(400, "Unknown payment action.");
   } catch (error) {
     const status = error instanceof ApiError ? error.status : 500;
-    if (status === 500) console.error("ENEMIND Pesapal error", error);
+    if (status === 500) console.error("ENEMIND Paystack error", error);
     return json(status, { ok: false, error: error instanceof Error ? error.message : "Payment failed." });
   }
 });
