@@ -43,7 +43,6 @@ import { pesapalApi } from "./services/campusApi";
 import {
   WHATSAPP_NUMBER,
   productUrl,
-  whatsappOrderLink,
   shareProduct as shareProductNative,
   shareToWhatsApp,
   copyProductDetails,
@@ -424,15 +423,17 @@ function App() {
     showToast.timer = window.setTimeout(() => setToast(""), 2600);
   };
 
-  const orderProduct = (product) => {
-    const message = `Hello ENEMIND. I would like to order:
-
-Product: ${product.title}
-Product ID: ${product.id}
-Price: ${product.currency} ${product.price}
-Product link: ${productUrl(product)}`;
-
-    window.open(whatsappOrderLink(message), "_blank", "noopener,noreferrer");
+  const orderProduct = async (product) => {
+    try {
+      if (!product.databaseId) throw new Error("This resource is not available for online checkout.");
+      const checkout = await pesapalApi("initialize", {
+        purpose: "library_purchase",
+        product_id: product.databaseId,
+      });
+      window.location.assign(checkout.redirect_url);
+    } catch (err) {
+      showToast(err.message || "Could not start Pesapal checkout.");
+    }
   };
 
   const handleShare = async (product) => {
