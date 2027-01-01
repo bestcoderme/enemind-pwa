@@ -131,7 +131,17 @@ async function handle(uid:string,action:string,p:any){
   const {data:university,error:ue}=await db.from("universities").select("id").eq("id",universityId).eq("status","active").maybeSingle();
   if(ue)throw new ApiError(502,ue.message);if(!university)throw new ApiError(404,"Institution not found.");
   const {data:existing,error:ee}=await db.from("university_directory_worker_slots").select("*").eq("university_id",universityId).eq("worker_id",profile.id).maybeSingle();
-  if(ee)throw new ApiError(502,ee.message);if(existing)return existing;
+  if(ee)throw new ApiError(502,ee.message);
+  if(existing&&existing.status!=="inactive")return existing;
+  if(existing&&existing.status==="inactive"){
+   for(let slot=1;slot<=5;slot++){
+    const {data:reactivated,error:reactivateError}=await db.from("university_directory_worker_slots").update({slot_number:slot,status:"active",applied_at:new Date().toISOString(),assigned_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",existing.id).eq("status","inactive").select().single();
+    if(!reactivateError)return reactivated;
+    if(reactivateError.code!=="23505")throw new ApiError(502,reactivateError.message);
+   }
+   const {data:waitlisted,error:waitlistError}=await db.from("university_directory_worker_slots").update({slot_number:null,status:"waitlisted",applied_at:new Date().toISOString(),assigned_at:null,updated_at:new Date().toISOString()}).eq("id",existing.id).eq("status","inactive").select().single();
+   if(waitlistError)throw new ApiError(502,waitlistError.message);return waitlisted;
+  }
   for(let slot=1;slot<=5;slot++){
    const {data:assigned,error}=await db.from("university_directory_worker_slots").insert({university_id:universityId,worker_id:profile.id,slot_number:slot,status:"active",assigned_at:new Date().toISOString()}).select().single();
    if(!error)return assigned;
