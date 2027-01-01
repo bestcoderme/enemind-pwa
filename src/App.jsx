@@ -434,7 +434,7 @@ function App() {
       });
       window.location.assign(checkout.redirect_url);
     } catch (err) {
-      showToast(err.message || "Could not start Pesapal checkout.");
+      showToast(err.message || "Could not start Paystack checkout.");
     }
   };
 
@@ -918,7 +918,7 @@ function App() {
                       onClick={() => orderProduct(selectedProduct)}
                     >
                       <Wallet size={18} />
-                      Pay securely with Pesapal
+                      Pay securely with Paystack
                     </button>
 
                     <p className="share-note">
