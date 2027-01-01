@@ -47,9 +47,34 @@ async function handle(uid:string,action:string,p:any){
   const {data,error}=await db.from("universities").select("id,name,campus_name,website,institution_type,recognition_year").eq("country","Kenya").eq("status","active").order("institution_type").order("name");
   if(error)throw new ApiError(502,error.message);return data||[];
  }
+ if(action==="campuses.list"){
+  let q=db.from("university_campuses").select("id,university_id,name,campus_type,city,county").eq("status","active").order("name");
+  if(p.university_id)q=q.eq("university_id",str(p.university_id,80));
+  const {data,error}=await q.limit(1000);if(error)throw new ApiError(502,error.message);return data||[];
+ }
+ if(action==="faculties.list"){
+  let q=db.from("university_faculties").select("id,university_id,campus_id,name").order("name");
+  if(p.university_id)q=q.eq("university_id",str(p.university_id,80));
+  if(p.campus_id)q=q.eq("campus_id",str(p.campus_id,80));
+  const {data,error}=await q.limit(2000);if(error)throw new ApiError(502,error.message);return data||[];
+ }
+ if(action==="departments.list"){
+  let q=db.from("university_departments").select("id,faculty_id,name").order("name");
+  if(p.faculty_id)q=q.eq("faculty_id",str(p.faculty_id,80));
+  const {data,error}=await q.limit(3000);if(error)throw new ApiError(502,error.message);return data||[];
+ }
+ if(action==="units.list"){
+  let q=db.from("academic_units").select("id,course_id,unit_code,name,year_of_study,semester,description").eq("status","active").order("year_of_study").order("semester").order("unit_code");
+  if(p.course_id)q=q.eq("course_id",str(p.course_id,80));
+  const {data,error}=await q.limit(10000);if(error)throw new ApiError(502,error.message);return data||[];
+ }
  if(action==="courses.list"){
-  const {data,error}=await db.from("academic_courses").select("id,name,course_code,award_level,duration_years,university_id,universities(name,campus_name),university_faculties(name),university_departments(name)").eq("status","active").order("name").limit(500);
-  if(error)throw new ApiError(502,error.message);return data||[];
+  let q=db.from("academic_courses").select("id,name,course_code,award_level,duration_years,university_id,campus_id,faculty_id,department_id,universities(name,campus_name),university_campuses(name),university_faculties(name),university_departments(name),academic_units(id,unit_code,name,year_of_study,semester)").eq("status","active").order("name");
+  if(p.university_id)q=q.eq("university_id",str(p.university_id,80));
+  if(p.campus_id)q=q.eq("campus_id",str(p.campus_id,80));
+  if(p.faculty_id)q=q.eq("faculty_id",str(p.faculty_id,80));
+  if(p.department_id)q=q.eq("department_id",str(p.department_id,80));
+  const {data,error}=await q.limit(1000);if(error)throw new ApiError(502,error.message);return data||[];
  }
  if(action==="library.search"){
   const term=str(p.query,120);let query=db.from("library_resources").select("id,title,description,resource_type,academic_year,quality_score,created_at,academic_courses(name,course_code,universities(name)),academic_units(unit_code,name)").eq("status","approved").order("quality_score",{ascending:false}).limit(100);
