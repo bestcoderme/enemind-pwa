@@ -171,11 +171,20 @@ async function handle(uid:string,action:string,p:any){
   const courseId=str(p.course_id,80);if(!courseId)throw new ApiError(400,"Choose a course.");
   const {data:course,error:courseError}=await db.from("academic_courses").select("id").eq("id",courseId).eq("status","active").maybeSingle();
   if(courseError)throw new ApiError(502,courseError.message);if(!course)throw new ApiError(404,"This course is not available.");
-  const {data:existingSlot,error:slotLookupError}=await db.from("course_worker_slots").select("slot_number").eq("course_id",courseId).eq("worker_id",profile.id).maybeSingle();
+  const {data:existingSlot,error:slotLookupError}=await db.from("course_worker_slots").select("id,slot_number,status").eq("course_id",courseId).eq("worker_id",profile.id).maybeSingle();
   if(slotLookupError)throw new ApiError(502,slotLookupError.message);
-  if(existingSlot)return {status:"approved",slot_number:existingSlot.slot_number};
-  const {data:application,error:appError}=await db.from("course_worker_applications").upsert({course_id:courseId,worker_id:profile.id,status:"pending",motivation:str(p.motivation,2000)},{onConflict:"course_id,worker_id"}).select().single();
+  if(existingSlot?.status==="active")return {status:"approved",slot_number:existingSlot.slot_number};
+  const {data:application,error:appError}=await db.from("course_worker_applications").upsert({course_id:courseId,worker_id:profile.id,status:"pending",motivation:str(p.motivation,2000),created_at:new Date().toISOString()},{onConflict:"course_id,worker_id"}).select().single();
   if(appError)throw new ApiError(502,appError.message);
+  if(existingSlot?.status==="inactive"){
+   for(let slot=1;slot<=5;slot++){
+    const {error:reactivateError}=await db.from("course_worker_slots").update({slot_number:slot,status:"active",assigned_at:new Date().toISOString()}).eq("id",existingSlot.id).eq("status","inactive");
+    if(!reactivateError){const {data:approved,error:approveError}=await db.from("course_worker_applications").update({status:"approved",reviewed_at:new Date().toISOString()}).eq("id",application.id).select().single();if(approveError)throw new ApiError(502,approveError.message);return {...approved,slot_number:slot};}
+    if(reactivateError.code!=="23505")throw new ApiError(502,reactivateError.message);
+   }
+   const {data:waitlisted,error:waitError}=await db.from("course_worker_applications").update({status:"waitlisted"}).eq("id",application.id).select().single();
+   if(waitError)throw new ApiError(502,waitError.message);return waitlisted;
+  }
   for(let slot=1;slot<=5;slot++){
    const {error:assignError}=await db.from("course_worker_slots").insert({course_id:courseId,worker_id:profile.id,slot_number:slot,status:"active"});
    if(!assignError){const {data:approved,error:approveError}=await db.from("course_worker_applications").update({status:"approved",reviewed_at:new Date().toISOString()}).eq("id",application.id).select().single();if(approveError)throw new ApiError(502,approveError.message);return {...approved,slot_number:slot};}
