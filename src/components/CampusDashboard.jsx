@@ -42,6 +42,7 @@ export default function CampusDashboard({ user }) {
   useEffect(()=>{load();},[load]);
   useEffect(()=>{let alive=true;setSelectedCampus("");setSelectedFaculty("");setSelectedDepartment("");setCampuses([]);setFaculties([]);setDepartments([]);if(!selectedUniversity)return;Promise.all([campusApi("campuses.list",{university_id:selectedUniversity}),campusApi("faculties.list",{university_id:selectedUniversity})]).then(([c,f])=>{if(alive){setCampuses(c||[]);setFaculties(f||[]);}}).catch(e=>{if(alive)setError(e.message||"Could not load campus and faculty directory.");});return()=>{alive=false;};},[selectedUniversity]);
   useEffect(()=>{let alive=true;setSelectedDepartment("");setDepartments([]);if(!selectedFaculty)return;campusApi("departments.list",{faculty_id:selectedFaculty}).then(d=>{if(alive)setDepartments(d||[]);}).catch(e=>{if(alive)setError(e.message||"Could not load departments.");});return()=>{alive=false;};},[selectedFaculty]);
+  useEffect(()=>{if(!selectedUniversity){setDirectoryWorkerStatus(null);return;}const status=(dashboard?.directory_slots||[]).find(x=>x.university_id===selectedUniversity);setDirectoryWorkerStatus(status||null);},[selectedUniversity,dashboard?.directory_slots]);
 
   const profile=dashboard?.profile,membership=dashboard?.membership;
   const assigned=(dashboard?.courses||[]).filter(x=>x.status==="active");
