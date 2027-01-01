@@ -156,6 +156,7 @@ function App() {
 
             setUser(currentUser);
             setAdminView(false);
+            setWorkerView(Boolean(currentUser));
             setAuthLoading(false);
           },
           (authError) => {
@@ -308,6 +309,7 @@ function App() {
       if (auth) await signOut(auth);
       setUser(null);
       setAdminView(false);
+      setWorkerView(false);
       console.log("ENEMIND signed out successfully.");
     } catch (err) {
       console.error("ENEMIND sign-out error:", err);
@@ -716,7 +718,7 @@ function App() {
             <div className="hero-content">
               <span className="eyebrow">
                 <Sparkles size={15} />
-                KNOWLEDGE FOR A BETTER FUTURE
+                UNIVERSITY KNOWLEDGE • ATTACHMENT • OPPORTUNITY
               </span>
 
               <h1>
@@ -742,7 +744,7 @@ function App() {
 
               <div className="hero-note">
                 <Users size={18} />
-                Resources for students, workers, families and entrepreneurs.
+                A connected network for students, lecturers and employers.
               </div>
             </div>
 
@@ -781,10 +783,10 @@ function App() {
 
           <section className="intro-strip">
             <div>
-              <strong>One platform.</strong> Many ways to grow.
+              <strong>One university network.</strong> Knowledge that stays current.
             </div>
             <span>
-              Knowledge • Skills • Opportunities • Better Living
+              Course libraries • Notes • Past papers • Attachments • Reports
             </span>
           </section>
 
@@ -1047,7 +1049,7 @@ function App() {
 
           <section className="about-section" id="about">
             <span className="eyebrow">WHY ENEMIND?</span>
-            <h2>Knowledge should lead to action.</h2>
+            <h2>A better academic journey starts with reliable information.</h2>
             <p>
               ENEMIND brings useful information and practical resources
               together to help people learn skills, find opportunities, solve
