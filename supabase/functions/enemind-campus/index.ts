@@ -82,7 +82,7 @@ async function handle(uid:string,action:string,p:any){
   if(term)query=query.or(`title.ilike.%${term.replace(/[,%()]/g," ")}%,description.ilike.%${term.replace(/[,%()]/g," ")}%,content_text.ilike.%${term.replace(/[,%()]/g," ")}%`);
   const {data,error}=await query;if(error)throw new ApiError(502,error.message);return data||[];
  }
- const profile=await profileFor(uid);
+ const profile=action==="directory.submissions.institution_review"?null:await profileFor(uid);
  if(action==="worker.apply"){
   await activeMembership(profile.id);
   const courseId=str(p.course_id,80);if(!courseId)throw new ApiError(400,"Choose a course.");
