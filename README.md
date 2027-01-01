@@ -35,12 +35,17 @@ The platform is evolving into a university-powered academic library and attachme
 - Library worker earnings are based on quality-approved contributions. The task rate and payout rules must be published before work is accepted.
 - The attachment network will support opportunity discovery, applications, workplace supervision, logbooks and reports.
 
-## Pesapal payments
+## Paystack payments
 
-New checkout flows use Pesapal API 3.0 through the server-side `enemind-payments` Edge Function. Product purchases, library worker membership and attachment subscriptions use the same payment service. Do not add Pesapal secrets or Supabase service-role keys to frontend environment variables.
+All online payments use Paystack through the server-side `enemind-payments` Edge Function. Product purchases, library worker membership and attachment subscriptions use the same checkout and server-side verification. Never expose the Paystack secret key or Supabase service-role key in frontend code.
 
-Follow [PESAPAL_SETUP.md](./PESAPAL_SETUP.md) to configure sandbox/live credentials and register the IPN URL. Payments will not work until the merchant credentials and IPN ID are configured in Supabase Edge Function secrets.
+Follow [PAYSTACK_SETUP.md](./PAYSTACK_SETUP.md) to configure test/live credentials and the webhook URL.
 
+## Supabase Edge Functions
+
+- `enemind-campus`: course teams, library submissions, peer review and approved-resource search.
+- `enemind-payments`: Paystack checkout, transaction verification and webhook processing.
+- `enemind-workforce`: legacy workforce and interview workflows retained during migration.
 ## Supabase Edge Functions
 
 - `enemind-campus`: course teams, library submissions, peer review and approved-resource search.
