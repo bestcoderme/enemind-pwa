@@ -139,6 +139,22 @@ async function handle(uid:string,action:string,p:any){
   const {data:waitlisted,error}=await db.from("university_directory_worker_slots").insert({university_id:universityId,worker_id:profile.id,status:"waitlisted"}).select().single();
   if(error)throw new ApiError(502,error.message);return waitlisted;
  }
+ if(action==="directory.worker.leave"){
+  const universityId=str(p.university_id,80);
+  if(!universityId)throw new ApiError(400,"Choose the institution directory team to leave.");
+  const {data:slot,error:slotError}=await db.from("university_directory_worker_slots").select("id,status,slot_number").eq("university_id",universityId).eq("worker_id",profile.id).maybeSingle();
+  if(slotError)throw new ApiError(502,slotError.message);
+  if(!slot||slot.status==="inactive")return {status:"inactive",released_slot:null,replacement_promoted:false};
+  const {error:updateError}=await db.from("university_directory_worker_slots").update({status:"inactive",slot_number:null,updated_at:new Date().toISOString()}).eq("id",slot.id);
+  if(updateError)throw new ApiError(502,updateError.message);
+  let replacementPromoted=false;
+  if(slot.status==="active"&&slot.slot_number){
+   const {data:replacement,error:replacementError}=await db.from("university_directory_worker_slots").select("id").eq("university_id",universityId).eq("slot_number",slot.slot_number).eq("status","active").maybeSingle();
+   if(replacementError)throw new ApiError(502,replacementError.message);
+   replacementPromoted=!!replacement;
+  }
+  return {status:"inactive",released_slot:slot.slot_number,replacement_promoted:replacementPromoted};
+ }
  if(action==="worker.apply"){
   await activeMembership(profile.id);
   const courseId=str(p.course_id,80);if(!courseId)throw new ApiError(400,"Choose a course.");
