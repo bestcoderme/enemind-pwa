@@ -178,9 +178,10 @@ async function handle(uid:string,action:string,p:any){
   if(appError)throw new ApiError(502,appError.message);
   if(existingSlot?.status==="inactive"){
    for(let slot=1;slot<=5;slot++){
-    const {error:reactivateError}=await db.from("course_worker_slots").update({slot_number:slot,status:"active",assigned_at:new Date().toISOString()}).eq("id",existingSlot.id).eq("status","inactive");
-    if(!reactivateError){const {data:approved,error:approveError}=await db.from("course_worker_applications").update({status:"approved",reviewed_at:new Date().toISOString()}).eq("id",application.id).select().single();if(approveError)throw new ApiError(502,approveError.message);return {...approved,slot_number:slot};}
-    if(reactivateError.code!=="23505")throw new ApiError(502,reactivateError.message);
+    const {data:reactivated,error:reactivateError}=await db.from("course_worker_slots").update({slot_number:slot,status:"active",assigned_at:new Date().toISOString()}).eq("id",existingSlot.id).eq("status","inactive").select().maybeSingle();
+    if(!reactivateError&&reactivated){const {data:approved,error:approveError}=await db.from("course_worker_applications").update({status:"approved",reviewed_at:new Date().toISOString()}).eq("id",application.id).select().single();if(approveError)throw new ApiError(502,approveError.message);return {...approved,slot_number:slot};}
+    if(reactivateError&&reactivateError.code!=="23505")throw new ApiError(502,reactivateError.message);
+    if(!reactivated&&!reactivateError)throw new ApiError(409,"Your previous course-worker slot changed. Refresh and apply again.");
    }
    const {data:waitlisted,error:waitError}=await db.from("course_worker_applications").update({status:"waitlisted"}).eq("id",application.id).select().single();
    if(waitError)throw new ApiError(502,waitError.message);return waitlisted;
