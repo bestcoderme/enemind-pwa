@@ -1,12 +1,15 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
-const URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const PROJECT = Deno.env.get("FIREBASE_PROJECT_ID")!;
-if (!URL || !SERVICE || !PROJECT) throw new Error("Missing Supabase or Firebase configuration.");
-const db = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
+const URL = Deno.env.get("SUPABASE_URL") || "";
+const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const PROJECT = Deno.env.get("FIREBASE_PROJECT_ID") || "";
+let db: ReturnType<typeof createClient>;
+function initializeService() {
+ if (!URL || !SERVICE || !PROJECT) throw new ApiError(503, "Campus service configuration is incomplete. Check Supabase function secrets.");
+ db = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
+}
 const jwks = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
-const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-supabase-api-version, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "86400", "Vary": "Origin" };
 class ApiError extends Error { status:number; constructor(status:number,message:string){super(message);this.status=status;} }
 const reply=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
 const str=(v:unknown,max=4000)=>typeof v==="string"?v.trim().slice(0,max):"";
@@ -319,8 +322,8 @@ async function handle(uid:string,action:string,p:any){
  throw new ApiError(400,"Unknown Enemind campus action.");
 }
 Deno.serve(async(req:Request)=>{
- if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
  if(req.method!=="POST")return reply(405,{ok:false,error:"Method not allowed."});
- try{const u=await user(req);const body=await req.json();const data=await handle(u.uid,str(body.action,60),body.payload||{});return reply(200,{ok:true,data});}
+ try{initializeService();const u=await user(req);const body=await req.json();const data=await handle(u.uid,str(body.action,60),body.payload||{});return reply(200,{ok:true,data});}
  catch(e){const status=e instanceof ApiError?e.status:500;if(status===500)console.error("ENEMIND campus service error",e);return reply(status,{ok:false,error:e instanceof Error?e.message:"Unexpected campus service error."});}
 });
