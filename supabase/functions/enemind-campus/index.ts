@@ -82,7 +82,28 @@ async function handle(uid:string,action:string,p:any){
   if(term)query=query.or(`title.ilike.%${term.replace(/[,%()]/g," ")}%,description.ilike.%${term.replace(/[,%()]/g," ")}%,content_text.ilike.%${term.replace(/[,%()]/g," ")}%`);
   const {data,error}=await query;if(error)throw new ApiError(502,error.message);return data||[];
  }
- const profile=action==="directory.submissions.institution_review"?null:await profileFor(uid);
+ if(action==="directory.submissions.create"){
+  const universityId=str(p.university_id,80),entityType=str(p.entity_type,30),operation=str(p.operation||"create",20);
+  const proposed=p.proposed_data&&typeof p.proposed_data==="object"&&!Array.isArray(p.proposed_data)?p.proposed_data:null;
+  const rationale=str(p.rationale,2000),campusId=str(p.campus_id,80)||null,courseId=str(p.course_id,80)||null;
+  if(!universityId||!["campus","faculty","department","course","unit"].includes(entityType)||operation!=="create"||!proposed||rationale.length<10)throw new ApiError(400,"Provide an institution, valid record type, proposal details and a rationale of at least 10 characters.");
+  const {data:university,error:uerr}=await db.from("universities").select("id").eq("id",universityId).eq("status","active").maybeSingle();
+  if(uerr)throw new ApiError(502,uerr.message);if(!university)throw new ApiError(404,"Institution not found.");
+  const required:Record<string,string[]>={campus:["name"],faculty:["name"],department:["name","faculty_id"],course:["name"],unit:["name","unit_code","course_id"]};
+  for(const key of required[entityType])if(typeof proposed[key]!=="string"||!String(proposed[key]).trim())throw new ApiError(400,"Missing required proposal field: "+key);
+  if(entityType==="unit"&&!courseId)throw new ApiError(400,"Select the course this unit belongs to.");
+  if(entityType==="department"&&!str(proposed.faculty_id,80))throw new ApiError(400,"Select the faculty this department belongs to.");
+  if(campusId){const {data:c,error}=await db.from("university_campuses").select("id").eq("id",campusId).eq("university_id",universityId).maybeSingle();if(error)throw new ApiError(502,error.message);if(!c)throw new ApiError(400,"Campus does not belong to this institution.");}
+  if(courseId){const {data:c,error}=await db.from("academic_courses").select("id").eq("id",courseId).eq("university_id",universityId).maybeSingle();if(error)throw new ApiError(502,error.message);if(!c)throw new ApiError(400,"Course does not belong to this institution.");}
+  if(entityType==="department"){const {data:x,error}=await db.from("university_faculties").select("id,university_id").eq("id",str(proposed.faculty_id,80)).maybeSingle();if(error)throw new ApiError(502,error.message);if(!x||x.university_id!==universityId)throw new ApiError(400,"Choose a faculty belonging to this institution.");}
+  const {data,error}=await db.from("academic_directory_submissions").insert({university_id:universityId,campus_id:campusId,course_id:courseId,submitted_by:null,submitted_by_uid:uid,entity_type:entityType,operation,proposed_data:proposed,rationale,status:"pending_peer_review"}).select("id,status,created_at").single();
+  if(error)throw new ApiError(502,error.message);return data;
+ }
+ if(action==="directory.submissions.list"&&p.own_only===true){
+  const {data,error}=await db.from("academic_directory_submissions").select("id,university_id,campus_id,course_id,entity_type,operation,proposed_data,rationale,status,peer_feedback,published_entity_id,created_at,updated_at").eq("submitted_by_uid",uid).order("created_at",{ascending:false}).limit(100);
+  if(error)throw new ApiError(502,error.message);return data||[];
+ }
+ const profile=await profileFor(uid);
  if(action==="worker.apply"){
   await activeMembership(profile.id);
   const courseId=str(p.course_id,80);if(!courseId)throw new ApiError(400,"Choose a course.");
@@ -137,84 +158,56 @@ async function handle(uid:string,action:string,p:any){
  }
 
  if(action==="directory.submissions.list"){
-  const ownOnly=p.own_only===true;
-  let q=db.from("academic_directory_submissions").select("id,university_id,campus_id,course_id,submitted_by,entity_type,operation,proposed_data,rationale,status,peer_feedback,institution_feedback,created_at,updated_at").order("created_at",{ascending:false}).limit(100);
-  if(ownOnly)q=q.eq("submitted_by",profile.id);
-  else {
-   const {data:slots,error:slotErr}=await db.from("course_worker_slots").select("academic_courses!inner(university_id)").eq("worker_id",profile.id).eq("status","active");
-   if(slotErr)throw new ApiError(502,slotErr.message);
-   const ids=[...new Set((slots||[]).map((x:any)=>x.academic_courses?.university_id).filter(Boolean))];
-   if(!ids.length)return [];
-   q=q.in("university_id",ids);
-  }
-  if(p.status)q=q.eq("status",str(p.status,50));
-  const {data,error}=await q;if(error)throw new ApiError(502,error.message);return data||[];
- }
- if(action==="directory.submissions.create"){
-  await activeMembership(profile.id);
-  const universityId=str(p.university_id,80),entityType=str(p.entity_type,30),operation=str(p.operation||"create",20);
-  const proposed=p.proposed_data&&typeof p.proposed_data==="object"&&!Array.isArray(p.proposed_data)?p.proposed_data:null;
-  const rationale=str(p.rationale,2000),campusId=str(p.campus_id,80)||null,courseId=str(p.course_id,80)||null;
-  if(!universityId||!["campus","faculty","department","course","unit"].includes(entityType)||operation!=="create"||!proposed||rationale.length<10)throw new ApiError(400,"Provide an institution, valid record type, proposal details and a rationale of at least 10 characters. New-record proposals are currently supported.");
-  const {data:university,error:uerr}=await db.from("universities").select("id").eq("id",universityId).eq("status","active").maybeSingle();
-  if(uerr)throw new ApiError(502,uerr.message);if(!university)throw new ApiError(404,"Institution not found.");
   const {data:slots,error:slotErr}=await db.from("course_worker_slots").select("academic_courses!inner(university_id)").eq("worker_id",profile.id).eq("status","active");
   if(slotErr)throw new ApiError(502,slotErr.message);
-  if(!(slots||[]).some((x:any)=>x.academic_courses?.university_id===universityId))throw new ApiError(403,"You must be an active course worker at this institution to submit directory proposals.");
-  const required:Record<string,string[]>={campus:["name","campus_type"],faculty:["name"],department:["name","faculty_id"],course:["name"],unit:["name","unit_code","course_id"]};
-  for(const key of required[entityType])if(typeof proposed[key]!=="string"||!String(proposed[key]).trim())throw new ApiError(400,"Missing required proposal field: "+key);
-  if(entityType==="unit"&&!courseId)throw new ApiError(400,"Select the course this unit belongs to.");
-  if(entityType==="department"&&!str(proposed.faculty_id,80))throw new ApiError(400,"Select the faculty this department belongs to.");
-  if(entityType==="course"&&!courseId&&!str(proposed.department_id,80))throw new ApiError(400,"Select the department or course parent.");
-  if(campusId){const {data:c,error}=await db.from("university_campuses").select("id").eq("id",campusId).eq("university_id",universityId).maybeSingle();if(error)throw new ApiError(502,error.message);if(!c)throw new ApiError(400,"Campus does not belong to this institution.");}
-  if(courseId){const {data:c,error}=await db.from("academic_courses").select("id").eq("id",courseId).eq("university_id",universityId).maybeSingle();if(error)throw new ApiError(502,error.message);if(!c)throw new ApiError(400,"Course does not belong to this institution.");}
-  const {data,error}=await db.from("academic_directory_submissions").insert({university_id:universityId,campus_id:campusId,course_id:courseId,submitted_by:profile.id,entity_type:entityType,operation,proposed_data:proposed,rationale,status:"pending_peer_review"}).select().single();
-  if(error)throw new ApiError(502,error.message);return data;
+  const ids=[...new Set((slots||[]).map((x:any)=>x.academic_courses?.university_id).filter(Boolean))];
+  if(!ids.length)return [];
+  let q=db.from("academic_directory_submissions").select("id,university_id,campus_id,course_id,submitted_by,submitted_by_uid,entity_type,operation,proposed_data,rationale,status,peer_feedback,published_entity_id,created_at,updated_at").in("university_id",ids).order("created_at",{ascending:false}).limit(100);
+  if(p.status)q=q.eq("status",str(p.status,50));
+  const {data,error}=await q;if(error)throw new ApiError(502,error.message);return data||[];
  }
  if(action==="directory.submissions.peer_review"){
   await activeMembership(profile.id);
   const id=str(p.submission_id,80),decision=str(p.decision,30),feedback=str(p.feedback,2000);
   if(!id||!["advance","request_changes","reject"].includes(decision)||feedback.length<10)throw new ApiError(400,"Choose a decision and provide review feedback of at least 10 characters.");
-  const {data:item,error:ierr}=await db.from("academic_directory_submissions").select("id,university_id,submitted_by,status").eq("id",id).maybeSingle();
-  if(ierr)throw new ApiError(502,ierr.message);if(!item)throw new ApiError(404,"Proposal not found.");
-  if(item.submitted_by===profile.id)throw new ApiError(403,"You cannot review your own proposal.");
-  if(item.status!=="pending_peer_review")throw new ApiError(409,"This proposal is not awaiting peer review.");
-  const {data:slots,error:serr}=await db.from("course_worker_slots").select("academic_courses!inner(university_id)").eq("worker_id",profile.id).eq("status","active");
-  if(serr)throw new ApiError(502,serr.message);
-  if(!(slots||[]).some((x:any)=>x.academic_courses?.university_id===item.university_id))throw new ApiError(403,"Only an active worker at this institution can peer-review this proposal.");
   const scores=[Number(p.accuracy_score),Number(p.evidence_score),Number(p.completeness_score)];
   if(scores.some(n=>!Number.isInteger(n)||n<1||n>5))throw new ApiError(400,"Score accuracy, evidence and completeness from 1 to 5.");
-  const {error:rerr}=await db.from("academic_directory_reviews").insert({submission_id:id,reviewer_id:profile.id,decision,accuracy_score:scores[0],evidence_score:scores[1],completeness_score:scores[2],feedback});
-  if(rerr)throw new ApiError(rerr.code==="23505"?409:502,rerr.code==="23505"?"You have already reviewed this proposal.":rerr.message);
-  const status=decision==="advance"?"pending_institution_approval":decision==="request_changes"?"revision_requested":"rejected";
-  const {data,error}=await db.from("academic_directory_submissions").update({status,peer_reviewed_by:profile.id,peer_reviewed_at:new Date().toISOString(),peer_feedback:feedback,updated_at:new Date().toISOString()}).eq("id",id).select().single();
-  if(error)throw new ApiError(502,error.message);return data;
- }
- if(action==="directory.submissions.institution_review"){
-  const id=str(p.submission_id,80),decision=str(p.decision,30),feedback=str(p.feedback,2000);
-  if(!id||!["approve","reject","request_changes"].includes(decision))throw new ApiError(400,"Choose an institution decision.");
   const {data:item,error:ierr}=await db.from("academic_directory_submissions").select("*").eq("id",id).maybeSingle();
   if(ierr)throw new ApiError(502,ierr.message);if(!item)throw new ApiError(404,"Proposal not found.");
-  const {data:approver,error:aerr}=await db.from("university_directory_approvers").select("id").eq("university_id",item.university_id).eq("firebase_uid",uid).eq("status","active").maybeSingle();
-  if(aerr)throw new ApiError(502,aerr.message);if(!approver)throw new ApiError(403,"Only a verified active institution representative can make this decision.");
-  if(item.status!=="pending_institution_approval")throw new ApiError(409,"This proposal has not passed peer review.");
+  if(item.submitted_by===profile.id||item.submitted_by_uid===uid)throw new ApiError(403,"You cannot review your own proposal.");
+  if(item.status!=="pending_peer_review")throw new ApiError(409,"This proposal is not awaiting peer review.");
+  const {data:slots,error:serr}=await db.from("course_worker_slots").select("course_id,academic_courses!inner(university_id)").eq("worker_id",profile.id).eq("status","active");
+  if(serr)throw new ApiError(502,serr.message);
+  if(!(slots||[]).some((x:any)=>x.academic_courses?.university_id===item.university_id))throw new ApiError(403,"Only an active course worker at this institution can peer-review this proposal.");
+  if(item.entity_type==="unit"&&!slots.some((x:any)=>x.course_id===item.course_id))throw new ApiError(403,"Only a worker assigned to this course can verify its units.");
+  const {error:rerr}=await db.from("academic_directory_reviews").insert({submission_id:id,reviewer_id:profile.id,decision,accuracy_score:scores[0],evidence_score:scores[1],completeness_score:scores[2],feedback});
+  if(rerr)throw new ApiError(rerr.code==="23505"?409:502,rerr.code==="23505"?"You have already reviewed this proposal.":rerr.message);
   let publishedId:string|null=null;
-  if(decision==="approve"){
+  if(decision==="advance"){
    const d=item.proposed_data||{};
    if(item.entity_type==="campus"){
+    const {data:dupe,error:de}=await db.from("university_campuses").select("id").eq("university_id",item.university_id).ilike("name",str(d.name,180)).maybeSingle();if(de)throw new ApiError(502,de.message);if(dupe)throw new ApiError(409,"This campus already exists in the catalogue.");
     const {data,error}=await db.from("university_campuses").insert({university_id:item.university_id,name:str(d.name,180),campus_type:str(d.campus_type,30)||"branch",city:str(d.city,100)||null,county:str(d.county,100)||null}).select("id").single();if(error)throw new ApiError(502,error.message);publishedId=data.id;
-   } else if(item.entity_type==="faculty"){
+   }else if(item.entity_type==="faculty"){
+    const {data:dupe,error:de}=await db.from("university_faculties").select("id").eq("university_id",item.university_id).ilike("name",str(d.name,180)).maybeSingle();if(de)throw new ApiError(502,de.message);if(dupe)throw new ApiError(409,"This faculty already exists in the catalogue.");
     const {data,error}=await db.from("university_faculties").insert({university_id:item.university_id,campus_id:item.campus_id,name:str(d.name,180)}).select("id").single();if(error)throw new ApiError(502,error.message);publishedId=data.id;
-   } else if(item.entity_type==="department"){
-    const {data,error}=await db.from("university_departments").insert({faculty_id:str(d.faculty_id,80),name:str(d.name,180)}).select("id").single();if(error)throw new ApiError(502,error.message);publishedId=data.id;
-   } else if(item.entity_type==="course"){
-    const {data,error}=await db.from("academic_courses").insert({university_id:item.university_id,campus_id:item.campus_id,faculty_id:str(d.faculty_id,80)||null,department_id:str(d.department_id,80)||null,course_code:str(d.course_code,80)||null,name:str(d.name,180),award_level:str(d.award_level,80)||null,duration_years:d.duration_years||null}).select("id").single();if(error)throw new ApiError(502,error.message);publishedId=data.id;
-   } else if(item.entity_type==="unit"){
-    const {data,error}=await db.from("academic_units").insert({course_id:item.course_id,unit_code:str(d.unit_code,80),name:str(d.name,180),year_of_study:d.year_of_study||null,semester:d.semester||null,description:str(d.description,1500)||null}).select("id").single();if(error)throw new ApiError(502,error.message);publishedId=data.id;
+   }else if(item.entity_type==="department"){
+    const facultyId=str(d.faculty_id,80);const {data:faculty,error:fe}=await db.from("university_faculties").select("id,university_id").eq("id",facultyId).maybeSingle();if(fe)throw new ApiError(502,fe.message);if(!faculty||faculty.university_id!==item.university_id)throw new ApiError(400,"The selected faculty does not belong to this institution.");
+    const {data:dupe,error:de}=await db.from("university_departments").select("id").eq("faculty_id",facultyId).ilike("name",str(d.name,180)).maybeSingle();if(de)throw new ApiError(502,de.message);if(dupe)throw new ApiError(409,"This department already exists in the catalogue.");
+    const {data,error}=await db.from("university_departments").insert({faculty_id:facultyId,name:str(d.name,180)}).select("id").single();if(error)throw new ApiError(502,error.message);publishedId=data.id;
+   }else if(item.entity_type==="course"){
+    const departmentId=str(d.department_id,80)||null;
+    if(departmentId){const {data:dep,error:de}=await db.from("university_departments").select("id,university_faculties!inner(university_id)").eq("id",departmentId).maybeSingle();if(de)throw new ApiError(502,de.message);if(!dep||dep.university_faculties?.university_id!==item.university_id)throw new ApiError(400,"The selected department does not belong to this institution.");}
+    const {data:dupe,error:de}=await db.from("academic_courses").select("id").eq("university_id",item.university_id).ilike("name",str(d.name,180)).maybeSingle();if(de)throw new ApiError(502,de.message);if(dupe)throw new ApiError(409,"This course already exists in the catalogue.");
+    const {data,error}=await db.from("academic_courses").insert({university_id:item.university_id,campus_id:item.campus_id,faculty_id:str(d.faculty_id,80)||null,department_id:departmentId,course_code:str(d.course_code,80)||null,name:str(d.name,180),award_level:str(d.award_level,80)||null,duration_years:d.duration_years||null}).select("id").single();if(error)throw new ApiError(502,error.message);publishedId=data.id;
+   }else if(item.entity_type==="unit"){
+    const courseId=str(item.course_id,80);const {data:course,error:ce}=await db.from("academic_courses").select("id,university_id").eq("id",courseId).maybeSingle();if(ce)throw new ApiError(502,ce.message);if(!course||course.university_id!==item.university_id)throw new ApiError(400,"The selected course does not belong to this institution.");
+    const {data:dupe,error:de}=await db.from("academic_units").select("id").eq("course_id",courseId).ilike("unit_code",str(d.unit_code,80)).maybeSingle();if(de)throw new ApiError(502,de.message);if(dupe)throw new ApiError(409,"This unit code already exists in the course.");
+    const {data,error}=await db.from("academic_units").insert({course_id:courseId,unit_code:str(d.unit_code,80),name:str(d.name,180),year_of_study:d.year_of_study||null,semester:d.semester||null,description:str(d.description,1500)||null}).select("id").single();if(error)throw new ApiError(502,error.message);publishedId=data.id;
    }
   }
-  const status=decision==="approve"?"approved":decision==="reject"?"rejected":"revision_requested";
-  const {data,error}=await db.from("academic_directory_submissions").update({status,institution_approved_by:uid,institution_approved_at:new Date().toISOString(),institution_feedback:feedback||null,published_entity_id:publishedId,updated_at:new Date().toISOString()}).eq("id",id).select().single();
+  const status=decision==="advance"?"approved":decision==="request_changes"?"revision_requested":"rejected";
+  const {data,error}=await db.from("academic_directory_submissions").update({status,peer_reviewed_by:profile.id,peer_reviewed_at:new Date().toISOString(),peer_feedback:feedback,published_entity_id:publishedId,updated_at:new Date().toISOString()}).eq("id",id).eq("status","pending_peer_review").select().single();
   if(error)throw new ApiError(502,error.message);return data;
  }
 
