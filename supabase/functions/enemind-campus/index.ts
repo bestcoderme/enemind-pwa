@@ -222,6 +222,7 @@ async function handle(uid:string,action:string,p:any){
   }
   const {error:rerr}=await db.from("academic_directory_reviews").insert({submission_id:id,reviewer_id:profile.id,decision,accuracy_score:scores[0],evidence_score:scores[1],completeness_score:scores[2],feedback});
   if(rerr)throw new ApiError(rerr.code==="23505"?409:502,rerr.code==="23505"?"You have already reviewed this proposal.":rerr.message);
+  try{
   let publishedId:string|null=null;
   if(decision==="advance"){
    const d=item.proposed_data||{};
@@ -250,6 +251,11 @@ async function handle(uid:string,action:string,p:any){
   const {data,error}=await db.from("academic_directory_submissions").update({status,peer_reviewed_by:profile.id,peer_reviewed_at:new Date().toISOString(),peer_feedback:feedback,published_entity_id:publishedId,updated_at:new Date().toISOString()}).eq("id",id).eq("status","pending_peer_review").select().single();
   if(error)throw new ApiError(502,error.message);return data;
  }
+  }catch(error){
+   const {error:rollbackError}=await db.from("academic_directory_reviews").delete().eq("submission_id",id).eq("reviewer_id",profile.id);
+   if(rollbackError)console.error("Directory review rollback failed",rollbackError);
+   throw error;
+  }
 
  throw new ApiError(400,"Unknown Enemind campus action.");
 }
