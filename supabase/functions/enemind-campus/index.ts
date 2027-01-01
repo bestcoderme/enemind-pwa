@@ -250,12 +250,12 @@ async function handle(uid:string,action:string,p:any){
   const status=decision==="advance"?"approved":decision==="request_changes"?"revision_requested":"rejected";
   const {data,error}=await db.from("academic_directory_submissions").update({status,peer_reviewed_by:profile.id,peer_reviewed_at:new Date().toISOString(),peer_feedback:feedback,published_entity_id:publishedId,updated_at:new Date().toISOString()}).eq("id",id).eq("status","pending_peer_review").select().single();
   if(error)throw new ApiError(502,error.message);return data;
- }
   }catch(error){
    const {error:rollbackError}=await db.from("academic_directory_reviews").delete().eq("submission_id",id).eq("reviewer_id",profile.id);
    if(rollbackError)console.error("Directory review rollback failed",rollbackError);
    throw error;
   }
+ }
 
  throw new ApiError(400,"Unknown Enemind campus action.");
 }
