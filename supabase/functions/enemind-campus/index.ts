@@ -57,6 +57,8 @@ async function handle(uid:string,action:string,p:any){
  if(action==="worker.apply"){
   await activeMembership(profile.id);
   const courseId=str(p.course_id,80);if(!courseId)throw new ApiError(400,"Choose a course.");
+  const {data:course,error:courseError}=await db.from("academic_courses").select("id").eq("id",courseId).eq("status","active").maybeSingle();
+  if(courseError)throw new ApiError(502,courseError.message);if(!course)throw new ApiError(404,"This course is not available.");
   const {data:existingSlot,error:slotLookupError}=await db.from("course_worker_slots").select("slot_number").eq("course_id",courseId).eq("worker_id",profile.id).maybeSingle();
   if(slotLookupError)throw new ApiError(502,slotLookupError.message);
   if(existingSlot)return {status:"approved",slot_number:existingSlot.slot_number};
@@ -79,7 +81,10 @@ async function handle(uid:string,action:string,p:any){
   if(!textContent&&!externalUrl)throw new ApiError(400,"Add resource content or a source link.");
   if(!permission)throw new ApiError(400,"Explain why this material may lawfully be shared (for example, your original notes or permission from the rights holder).");
   const unitId=str(p.unit_id,80)||null;
-  const {data,error}=await db.from("library_resources").insert({university_id:p.university_id,course_id:courseId,unit_id:unitId,resource_type:type,title,description:str(p.description,1500),academic_year:str(p.academic_year,30),content_text:textContent||null,external_url:externalUrl||null,source_description:source||null,permission_basis:permission,submitted_by:profile.id,submitted_by_uid:uid,status:"submitted"}).select("id,title,status,created_at").single();
+  const {data:courseRecord,error:courseRecordError}=await db.from("academic_courses").select("id,university_id").eq("id",courseId).single();
+  if(courseRecordError)throw new ApiError(502,courseRecordError.message);
+  if(unitId){const {data:unit,error:unitError}=await db.from("academic_units").select("id").eq("id",unitId).eq("course_id",courseId).maybeSingle();if(unitError)throw new ApiError(502,unitError.message);if(!unit)throw new ApiError(400,"Choose a unit belonging to the selected course.");}
+  const {data,error}=await db.from("library_resources").insert({university_id:courseRecord.university_id,course_id:courseId,unit_id:unitId,resource_type:type,title,description:str(p.description,1500),academic_year:str(p.academic_year,30),content_text:textContent||null,external_url:externalUrl||null,source_description:source||null,permission_basis:permission,submitted_by:profile.id,submitted_by_uid:uid,status:"submitted"}).select("id,title,status,created_at").single();
   if(error)throw new ApiError(502,error.message);return data;
  }
  if(action==="library.review"){
