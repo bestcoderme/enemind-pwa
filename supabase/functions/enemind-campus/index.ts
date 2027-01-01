@@ -99,6 +99,22 @@ async function handle(uid:string,action:string,p:any){
   const {data,error}=await db.from("academic_directory_submissions").insert({university_id:universityId,campus_id:campusId,course_id:courseId,submitted_by:null,submitted_by_uid:uid,entity_type:entityType,operation,proposed_data:proposed,rationale,status:"pending_peer_review"}).select("id,status,created_at").single();
   if(error)throw new ApiError(502,error.message);return data;
  }
+ if(action==="directory.submissions.resubmit"){
+  const id=str(p.submission_id,80),universityId=str(p.university_id,80),entityType=str(p.entity_type,30);
+  const proposed=p.proposed_data&&typeof p.proposed_data==="object"&&!Array.isArray(p.proposed_data)?p.proposed_data:null;
+  const rationale=str(p.rationale,2000),courseId=str(p.course_id,80)||null,campusId=str(p.campus_id,80)||null;
+  if(!id||!universityId||!["campus","faculty","department","course","unit"].includes(entityType)||!proposed||rationale.length<10)throw new ApiError(400,"Complete the corrected record details and source information.");
+  const {data:item,error:ie}=await db.from("academic_directory_submissions").select("id,submitted_by_uid,status,university_id").eq("id",id).maybeSingle();
+  if(ie)throw new ApiError(502,ie.message);if(!item||item.submitted_by_uid!==uid)throw new ApiError(404,"Your directory request was not found.");
+  if(item.status!=="revision_requested"||item.university_id!==universityId)throw new ApiError(409,"This request is not awaiting your correction.");
+  const required:Record<string,string[]>={campus:["name"],faculty:["name"],department:["name","faculty_id"],course:["name"],unit:["name","unit_code","course_id"]};
+  for(const key of required[entityType])if(typeof proposed[key]!=="string"||!String(proposed[key]).trim())throw new ApiError(400,"Missing required proposal field: "+key);
+  if(entityType==="unit"&&!courseId)throw new ApiError(400,"Select the course this unit belongs to.");
+  if(entityType==="department"){const {data:x,error}=await db.from("university_faculties").select("id,university_id").eq("id",str(proposed.faculty_id,80)).maybeSingle();if(error)throw new ApiError(502,error.message);if(!x||x.university_id!==universityId)throw new ApiError(400,"Choose a faculty belonging to this institution.");}
+  if(courseId){const {data:x,error}=await db.from("academic_courses").select("id,university_id").eq("id",courseId).maybeSingle();if(error)throw new ApiError(502,error.message);if(!x||x.university_id!==universityId)throw new ApiError(400,"Choose a course belonging to this institution.");}
+  const {data,error}=await db.from("academic_directory_submissions").update({entity_type:entityType,campus_id:campusId,course_id:courseId,proposed_data:proposed,rationale,status:"pending_peer_review",peer_reviewed_by:null,peer_reviewed_at:null,peer_feedback:null,published_entity_id:null,updated_at:new Date().toISOString()}).eq("id",id).eq("submitted_by_uid",uid).eq("status","revision_requested").select("id,status,updated_at").single();
+  if(error)throw new ApiError(502,error.message);return data;
+ }
  if(action==="directory.submissions.list"&&p.own_only===true){
   const {data,error}=await db.from("academic_directory_submissions").select("id,university_id,campus_id,course_id,entity_type,operation,proposed_data,rationale,status,peer_feedback,published_entity_id,created_at,updated_at").eq("submitted_by_uid",uid).order("created_at",{ascending:false}).limit(100);
   if(error)throw new ApiError(502,error.message);return data||[];
