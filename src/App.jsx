@@ -563,34 +563,39 @@ function App() {
           <span>enemind</span>
         </a>
 
-        <button
-          className="mobile-menu"
-          onClick={() => setMenuOpen(!menuOpen)}
-          aria-label="Toggle menu"
-        >
-          {menuOpen ? <X /> : <Menu />}
-        </button>
-
-        <nav className={menuOpen ? "nav-links open" : "nav-links"}>
-          {[
-            ["Discover", "#discover"],
-            ["Categories", "#categories"],
-            ["Digital Store", "#store"],
-            ["Resource Finder", "#resources"],
-            ["About", "#about"],
-          ].map(([label, href]) => (
-            <a
-              key={href}
-              href={href}
-              onClick={() => {
-                setMenuOpen(false);
-                setWorkerView(false);
-              }}
+        {!workerView && (
+          <>
+            <button
+              className="mobile-menu"
+              onClick={() => setMenuOpen(!menuOpen)}
+              aria-label="Toggle menu"
+              aria-expanded={menuOpen}
             >
-              {label}
-            </a>
-          ))}
-        </nav>
+              {menuOpen ? <X /> : <Menu />}
+            </button>
+
+            <nav className={menuOpen ? "nav-links open" : "nav-links"} aria-label="Main navigation">
+              {[
+                ["Discover", "#discover"],
+                ["Categories", "#categories"],
+                ["Digital Store", "#store"],
+                ["Resource Finder", "#resources"],
+                ["About", "#about"],
+              ].map(([label, href]) => (
+                <a
+                  key={href}
+                  href={href}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setWorkerView(false);
+                  }}
+                >
+                  {label}
+                </a>
+              ))}
+            </nav>
+          </>
+        )}
 
         <div className="account-area">
           {authLoading ? (
@@ -621,7 +626,6 @@ function App() {
                 className="account-button"
                 onClick={() => {
                   setWorkerView(!workerView);
-                  setAdminView(false);
                   setSelectedProduct(null);
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
