@@ -336,7 +336,7 @@ async function handle(uid:string,action:string,p:any){
  throw new ApiError(400,"Unknown Enemind campus action.");
 }
 Deno.serve(async(req:Request)=>{
- if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
+ if(req.method==="OPTIONS")return new Response("ok",{status:200,headers:{...cors,"Content-Type":"text/plain"}});
  if(req.method!=="POST")return reply(405,{ok:false,error:"Method not allowed."});
  try{initializeService();const u=await user(req);const body=await req.json();const data=await handle(u.uid,str(body.action,60),body.payload||{});return reply(200,{ok:true,data});}
  catch(e){const status=e instanceof ApiError?e.status:500;if(status===500)console.error("ENEMIND campus service error",e);return reply(status,{ok:false,error:e instanceof Error?e.message:"Unexpected campus service error."});}
