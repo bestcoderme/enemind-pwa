@@ -43,6 +43,10 @@ async function dashboard(uid:string){
 }
 async function handle(uid:string,action:string,p:any){
  if(action==="dashboard")return await dashboard(uid);
+ if(action==="universities.list"){
+  const {data,error}=await db.from("universities").select("id,name,campus_name,website,institution_type,recognition_year").eq("country","Kenya").eq("status","active").order("institution_type").order("name");
+  if(error)throw new ApiError(502,error.message);return data||[];
+ }
  if(action==="courses.list"){
   const {data,error}=await db.from("academic_courses").select("id,name,course_code,award_level,duration_years,university_id,universities(name,campus_name),university_faculties(name),university_departments(name)").eq("status","active").order("name").limit(500);
   if(error)throw new ApiError(502,error.message);return data||[];
