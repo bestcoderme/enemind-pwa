@@ -38,7 +38,8 @@ import {
 import { auth, googleProvider, authReady, firebaseConfigError } from "./firebase";
 import { getProducts, getCategories } from "./services/productService";
 import AdminDashboard from "./components/AdminDashboard";
-import WorkerDashboard from "./components/WorkerDashboard";
+import CampusDashboard from "./components/CampusDashboard";
+import { pesapalApi } from "./services/campusApi";
 import {
   WHATSAPP_NUMBER,
   productUrl,
@@ -100,6 +101,24 @@ function App() {
 
   const isAdmin =
     user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const reference = params.get("reference");
+    const paymentState = params.get("payment");
+    if (!reference || !paymentState || !user) return;
+    let active = true;
+    if (paymentState === "pesapal") {
+      pesapalApi("verify", { reference })
+        .then((result) => { if (active) setToast(result.status === "completed" ? "Pesapal payment confirmed. Your service has been activated." : "Payment status: " + result.status + "."); })
+        .catch((error) => { if (active) setToast(error.message || "We could not verify your payment yet."); })
+        .finally(() => { if (active) window.history.replaceState({}, document.title, window.location.pathname); });
+    } else if (paymentState === "cancelled") {
+      setToast("Checkout was cancelled. No service has been activated.");
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+    return () => { active = false; };
+  }, [user]);
 
   // Firebase authentication listener
   useEffect(() => {
@@ -613,7 +632,7 @@ Product link: ${productUrl(product)}`;
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
               >
-                {workerView ? "View Store" : "Worker Dashboard"}
+                {workerView ? "View Store" : "Campus Workspace"}
               </button>
 
               {isAdmin && (
@@ -689,7 +708,7 @@ Product link: ${productUrl(product)}`;
       {isAdmin && adminView ? (
         <AdminDashboard user={user} />
       ) : workerView ? (
-        <WorkerDashboard user={user} />
+        <CampusDashboard user={user} />
       ) : (
         <main>
           <section className="hero" id="discover">
