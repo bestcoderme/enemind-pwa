@@ -28,7 +28,8 @@ export default function CampusDashboard({ user }) {
   const profile=dashboard?.profile,membership=dashboard?.membership;
   const assigned=(dashboard?.courses||[]).filter(x=>x.status==="active");
   const activeMembership=membership?.status==="active";
-  const selectedCourseRow=courses.find(c=>c.id===selectedCourse);\n  const visibleCourses=courses.filter(c=>!selectedUniversity||c.university_id===selectedUniversity);
+  const selectedCourseRow=courses.find(c=>c.id===selectedCourse);
+  const visibleCourses=courses.filter(c=>!selectedUniversity||c.university_id===selectedUniversity);
   const updateResource=(key,value)=>setResource(v=>({...v,[key]:value}));
   const createProfile=async e=>{e.preventDefault();setBusy(true);setError("");try{await workforceApi("profile.create",profileForm);setNotice("Your Enemind Work ID has been created.");await load();}catch(e){setError(e.message||"Could not create your worker profile.");}finally{setBusy(false);}};
   const pay=async purpose=>{setBusy(true);setError("");setNotice("");try{const checkout=await paystackApi("initialize",{purpose,phone:profile?.phone||""});window.location.assign(checkout.redirect_url);}catch(e){setError(e.message||"Could not start Paystack checkout.");setBusy(false);}};
