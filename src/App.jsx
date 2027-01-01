@@ -37,7 +37,6 @@ import {
 
 import { auth, googleProvider, authReady, firebaseConfigError } from "./firebase";
 import { getProducts, getCategories } from "./services/productService";
-import AdminDashboard from "./components/AdminDashboard";
 import CampusDashboard from "./components/CampusDashboard";
 import { paystackApi } from "./services/campusApi";
 import {
@@ -51,7 +50,6 @@ import {
 import QuantumFieldBackground from "./components/QuantumFieldBackground";
 import "./App.css";
 
-const ADMIN_EMAIL = "joicebarasa7@gmail.com";
 
 const categoryDesign = [
   { name: "Social Media & Digital Culture", icon: Laptop, description: "Social media, content creation and digital trends" },
@@ -80,7 +78,6 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [adminView, setAdminView] = useState(false);
   const [workerView, setWorkerView] = useState(false);
   const [toast, setToast] = useState("");
 
@@ -97,9 +94,6 @@ function App() {
   const [authPassword, setAuthPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-
-  const isAdmin =
-    user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -155,7 +149,6 @@ function App() {
             );
 
             setUser(currentUser);
-            setAdminView(false);
             setWorkerView(Boolean(currentUser));
             setAuthLoading(false);
           },
@@ -308,7 +301,6 @@ function App() {
       setAuthError("");
       if (auth) await signOut(auth);
       setUser(null);
-      setAdminView(false);
       setWorkerView(false);
       console.log("ENEMIND signed out successfully.");
     } catch (err) {
@@ -561,7 +553,7 @@ function App() {
         <a
           className="brand"
           href="#"
-          onClick={() => { setAdminView(false); setWorkerView(false); }}
+          onClick={() => { setWorkerView(false); }}
         >
           <img
             className="brand-logo"
@@ -592,7 +584,6 @@ function App() {
               href={href}
               onClick={() => {
                 setMenuOpen(false);
-                setAdminView(false);
                 setWorkerView(false);
               }}
             >
@@ -637,27 +628,6 @@ function App() {
               >
                 {workerView ? "View Store" : "Campus Workspace"}
               </button>
-
-              {isAdmin && (
-                <>
-                  <span className="admin-label">Admin</span>
-
-                  <button
-                    className="account-button"
-                    onClick={() => {
-                      setAdminView(!adminView);
-                      setWorkerView(false);
-                      setSelectedProduct(null);
-                      window.scrollTo({
-                        top: 0,
-                        behavior: "smooth",
-                      });
-                    }}
-                  >
-                    {adminView ? "View Store" : "Admin Dashboard"}
-                  </button>
-                </>
-              )}
 
               <button
                 className="account-button"
@@ -708,9 +678,7 @@ function App() {
         </div>
       )}
 
-      {isAdmin && adminView ? (
-        <AdminDashboard user={user} />
-      ) : workerView ? (
+      {workerView ? (
         <CampusDashboard user={user} />
       ) : (
         <main>
