@@ -28,18 +28,19 @@ async function assignedCourse(workerId:string,courseId:string){
 }
 async function dashboard(uid:string){
  const {data:profile,error}=await db.from("worker_profiles").select("id,work_id,full_name,email,phone,country").eq("firebase_uid",uid).maybeSingle();
- if(error)throw new ApiError(502,error.message);if(!profile)return {profile:null,membership:null,courses:[],applications:[],my_resources:[],review_queue:[]};
- const [membership,slots,apps,own]=await Promise.all([
+ if(error)throw new ApiError(502,error.message);if(!profile)return {profile:null,membership:null,courses:[],applications:[],my_resources:[],review_queue:[],directory_slots:[]};
+ const [membership,slots,apps,own,directorySlots]=await Promise.all([
   db.from("library_worker_memberships").select("status,started_at,expires_at,fee_amount,currency").eq("worker_id",profile.id).maybeSingle(),
   db.from("course_worker_slots").select("course_id,slot_number,status,academic_courses(id,name,course_code,university_id,universities(name,campus_name))").eq("worker_id",profile.id).eq("status","active"),
   db.from("course_worker_applications").select("id,status,created_at,academic_courses(name,course_code)").eq("worker_id",profile.id).order("created_at",{ascending:false}),
-  db.from("library_resources").select("id,title,resource_type,status,quality_score,created_at,academic_courses(name),academic_units(unit_code,name)").eq("submitted_by",profile.id).order("created_at",{ascending:false}).limit(30)
+  db.from("library_resources").select("id,title,resource_type,status,quality_score,created_at,academic_courses(name),academic_units(unit_code,name)").eq("submitted_by",profile.id).order("created_at",{ascending:false}).limit(30),
+  db.from("university_directory_worker_slots").select("university_id,slot_number,status,universities(name)").eq("worker_id",profile.id).neq("status","inactive")
  ]);
- for(const x of [membership,slots,apps,own])if(x.error)throw new ApiError(502,x.error.message);
+ for(const x of [membership,slots,apps,own,directorySlots])if(x.error)throw new ApiError(502,x.error.message);
  const courseIds=(slots.data||[]).map((x:any)=>x.course_id);
  let queue:any[]=[];
  if(courseIds.length){const {data,error:qerr}=await db.from("library_resources").select("id,title,resource_type,status,created_at,submitted_by_uid,academic_courses(name),academic_units(unit_code,name)").in("course_id",courseIds).in("status",["submitted","under_review","revision_requested"]).neq("submitted_by_uid",uid).order("created_at",{ascending:true}).limit(50);if(qerr)throw new ApiError(502,qerr.message);queue=data||[];}
- return {profile,membership:membership.data,courses:slots.data||[],applications:apps.data||[],my_resources:own.data||[],review_queue:queue};
+ return {profile,membership:membership.data,courses:slots.data||[],applications:apps.data||[],my_resources:own.data||[],review_queue:queue,directory_slots:directorySlots.data||[]};
 }
 async function handle(uid:string,action:string,p:any){
  if(action==="dashboard")return await dashboard(uid);
