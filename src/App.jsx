@@ -553,7 +553,7 @@ function App() {
         <a
           className="brand"
           href="#"
-          onClick={() => { setWorkerView(false); }}
+          aria-label="ENEMIND Campus Workspace"
         >
           <img
             className="brand-logo"
@@ -622,18 +622,9 @@ function App() {
                 </span>
               </div>
 
-              <button
-                className="account-button"
-                onClick={() => {
-                  setWorkerView(!workerView);
-                  setSelectedProduct(null);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-              >
-                {workerView ? "View Store" : "Campus Workspace"}
-              </button>
+              <span className="account-workspace-label">Campus Workspace</span>
 
-              <button
+<button
                 className="account-button"
                 onClick={handleSignOut}
               >
