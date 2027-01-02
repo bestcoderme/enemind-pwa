@@ -177,7 +177,8 @@ async function handle(uid:string,action:string,p:any){
     else unmatched.push(index);
    }
   });
-  let llmMatches=new Map<number,{candidate_id:string;candidate_type:"existing"|"pending";confidence:number}>();
+  let llmMatches=new Map<number,{candidate_id:string;candidate_type:"existing"|"pending";confidence:number;reason:string}>();
+  let llmAvailable=false;
   const openaiKey=Deno.env.get("OPENAI_API_KEY")||"";
   const candidates=[
    ...(existingUnits||[]).map((x:any)=>({id:x.id,type:"existing",code:x.unit_code||"",name:x.name||""})),
@@ -190,11 +191,12 @@ async function handle(uid:string,action:string,p:any){
      {role:"user",content:JSON.stringify({university_id:universityId,course_id:courseId,incoming:unmatched.map(index=>({input_index:index,code:units[index].unit_code,name:units[index].unit_name})),candidates})}
     ]})});
     if(response.ok){
+     llmAvailable=true;
      const body=await response.json();const content=body.choices?.[0]?.message?.content||"{}";const parsed=JSON.parse(content);
      for(const item of Array.isArray(parsed.matches)?parsed.matches:[]){
       const index=Number(item.input_index),confidence=Number(item.confidence);
       if(unmatched.includes(index)&&confidence>=0.92&&candidates.some((c:any)=>c.id===item.candidate_id&&c.type===item.candidate_type)){
-       llmMatches.set(index,{candidate_id:item.candidate_id,candidate_type:item.candidate_type,confidence});
+       llmMatches.set(index,{candidate_id:item.candidate_id,candidate_type:item.candidate_type,confidence,reason:str(item.reason,500)});
       }
      }
     }else console.error("Academic LLM matching unavailable",response.status);
@@ -217,11 +219,11 @@ async function handle(uid:string,action:string,p:any){
     const {data:proposal,error:proposalError}=await db.from("academic_directory_submissions").insert({university_id:universityId,course_id:courseId,submitted_by:worker?.id||null,submitted_by_uid:uid,entity_type:"unit",operation:"create",proposed_data:{name:unit.unit_name,unit_code:unit.unit_code,course_id:courseId,year_of_study:year,semester},rationale:"Submitted through the academic profile by a "+role+". Check for equivalent unit codes or names before publishing; this record requires course-worker verification.",status:"pending_peer_review"}).select("id").single();
     if(proposalError)throw new ApiError(502,proposalError.message);proposalId=proposal.id;matchMethod="new_proposal";
    }
-   const {error:unitInsertError}=await db.from("academic_unit_observations").insert({observation_id:observation.id,unit_code:unit.unit_code,unit_name:unit.unit_name,matched_unit_id:matchedId,match_status:matchStatus,match_method:matchMethod});
+   const {error:unitInsertError}=await db.from("academic_unit_observations").insert({observation_id:observation.id,unit_code:unit.unit_code,unit_name:unit.unit_name,matched_unit_id:matchedId,match_status:matchStatus,match_method:matchMethod,match_confidence:semantic?.confidence??(exact?1:null),match_reason:semantic?.reason||(exact?"Exact unit code/name match":"No sufficiently confident catalogue match; new proposal created or linked to a pending proposal.")});
    if(unitInsertError)throw new ApiError(502,unitInsertError.message);
    unitResults.push({unit_code:unit.unit_code,status:matchStatus,match_method:matchMethod,proposal_id:proposalId,matched_unit_id:matchedId});
   }
-  return {observation_id:observation.id,contributor_role:role,units_received:units.length,matched:unitResults.filter(x=>x.status==="matched").length,proposed:unitResults.filter(x=>x.status==="needs_review").length,llm_enabled:Boolean(openaiKey),llm_matches:unitResults.filter(x=>x.match_method==="llm_semantic"||x.match_method==="pending_duplicate").length,units:unitResults};
+  return {observation_id:observation.id,contributor_role:role,units_received:units.length,matched:unitResults.filter(x=>x.status==="matched").length,proposed:unitResults.filter(x=>x.status==="needs_review").length,llm_enabled:llmAvailable,llm_matches:unitResults.filter(x=>x.match_method==="llm_semantic"||x.match_method==="pending_duplicate").length,units:unitResults};
  }
  const profile=await profileFor(uid);
  if(action==="directory.worker.apply"){
