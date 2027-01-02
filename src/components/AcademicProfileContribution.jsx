@@ -17,8 +17,8 @@ export default function AcademicProfileContribution({ universities, faculties, c
     e.preventDefault();
     const clean=units.map(x=>({unit_code:x.unit_code.trim(),unit_name:x.unit_name.trim()})).filter(x=>x.unit_code&&x.unit_name);
     if(!clean.length)return;
-    await onSubmit({university_id:universityId,faculty_id:facultyId||null,course_id:courseId,year_of_study:Number(year),semester:Number(semester),units:clean});
-    setUnits([{unit_code:"",unit_name:""}]);
+    const saved=await onSubmit({university_id:universityId,faculty_id:facultyId||null,course_id:courseId,year_of_study:Number(year),semester:Number(semester),units:clean});
+    if(saved)setUnits([{unit_code:"",unit_name:""}]);
   };
   return <form className="campus-resource-form campus-academic-contribution" onSubmit={submit}>
     <div><span className="campus-eyebrow">ACADEMIC DATA CONTRIBUTION</span><h2>{contributorRole==="worker"?"Contribute your course knowledge":"Tell ENEMIND what you study"}</h2><p>Submit your academic details and all the units you take. This helps the network identify missing catalogue records and avoid duplicates.</p></div>
