@@ -38,6 +38,7 @@ import {
 import { auth, googleProvider, authReady, firebaseConfigError } from "./firebase";
 import { getProducts, getCategories } from "./services/productService";
 import CampusDashboard from "./components/CampusDashboard";
+import CompanyDashboard from "./components/CompanyDashboard";
 import { paystackApi } from "./services/campusApi";
 import {
   WHATSAPP_NUMBER,
@@ -79,6 +80,7 @@ function App() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [workerView, setWorkerView] = useState(false);
+  const [companyView, setCompanyView] = useState(false);
   const [toast, setToast] = useState("");
 
   const [categories, setCategories] = useState([]);
@@ -622,7 +624,8 @@ function App() {
                 </span>
               </div>
 
-              <span className="account-workspace-label">Campus Workspace</span>
+              <button className="account-button" onClick={() => { setCompanyView(false); setWorkerView(true); }}>Campus</button>
+              <button className="account-button" onClick={() => { setWorkerView(false); setCompanyView(true); }}>Company</button>
 
 <button
                 className="account-button"
@@ -673,7 +676,9 @@ function App() {
         </div>
       )}
 
-      {workerView ? (
+      {companyView ? (
+        <CompanyDashboard user={user} onExit={() => { setCompanyView(false); setWorkerView(true); }} />
+      ) : workerView ? (
         <CampusDashboard user={user} />
       ) : (
         <main>
