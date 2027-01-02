@@ -114,7 +114,7 @@ Deno.serve(async(req:Request)=>{
  if(req.method!=="POST")return reply(405,{error:"Use POST."});
  try{
   if(!SUPABASE_URL||!SERVICE||!PROJECT)throw new ApiError(503,"Company Network service configuration is incomplete.");
-  const body=await req.json();const result=await handle(req,body&&typeof body==="object"?body:{});
+  const body=await req.json();const payload=body?.payload&&typeof body.payload==="object"&&!Array.isArray(body.payload)?body.payload:body;const result=await handle(req,{...payload,action:str(body?.action||payload?.action,80)});
   return reply(200,{success:true,data:result});
  }catch(error){const e=error instanceof ApiError?error:new ApiError(500,error instanceof Error?error.message:"Unexpected company service error.");if(e.status>=500)console.error("Company Network API error",e.message);return reply(e.status,{success:false,error:e.message});}
 });
