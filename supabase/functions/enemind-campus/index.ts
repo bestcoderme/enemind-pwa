@@ -141,6 +141,48 @@ async function handle(uid:string,action:string,p:any){
   const {data,error}=await db.from("academic_directory_submissions").select("id,university_id,campus_id,course_id,entity_type,operation,proposed_data,rationale,status,peer_feedback,published_entity_id,created_at,updated_at").eq("submitted_by_uid",uid).order("created_at",{ascending:false}).limit(100);
   if(error)throw new ApiError(502,error.message);return data||[];
  }
+ if(action==="academic.profile.contribute"){
+  const universityId=str(p.university_id,80),facultyId=str(p.faculty_id,80)||null,courseId=str(p.course_id,80);
+  const year=Number(p.year_of_study),semester=Number(p.semester);
+  const incoming=Array.isArray(p.units)?p.units.slice(0,60):[];
+  if(!universityId||!courseId||!Number.isInteger(year)||year<1||year>12||!Number.isInteger(semester)||semester<1||semester>4||!incoming.length)throw new ApiError(400,"Choose your institution, course, year, semester and at least one unit.");
+  const {data:course,error:courseError}=await db.from("academic_courses").select("id,university_id,faculty_id").eq("id",courseId).eq("status","active").maybeSingle();
+  if(courseError)throw new ApiError(502,courseError.message);if(!course||course.university_id!==universityId)throw new ApiError(400,"The selected course does not belong to this institution.");
+  if(facultyId){const {data:faculty,error:facultyError}=await db.from("university_faculties").select("id,university_id").eq("id",facultyId).maybeSingle();if(facultyError)throw new ApiError(502,facultyError.message);if(!faculty||faculty.university_id!==universityId)throw new ApiError(400,"The selected faculty does not belong to this institution.");}
+  const {data:worker,error:workerError}=await db.from("worker_profiles").select("id").eq("firebase_uid",uid).maybeSingle();
+  if(workerError)throw new ApiError(502,workerError.message);
+  const role=worker?"worker":"student";
+  const clean=incoming.map((u:any)=>({unit_code:str(u?.unit_code,80),unit_name:str(u?.unit_name,180)})).filter((u:any)=>u.unit_code&&u.unit_name);
+  const unique=new Map<string,{unit_code:string;unit_name:string}>();
+  for(const unit of clean){const key=unit.unit_code.toUpperCase().replace(/[^A-Z0-9]/g,"");if(!unique.has(key))unique.set(key,unit);}
+  const units=[...unique.values()];
+  if(!units.length)throw new ApiError(400,"Enter a unit code and unit name for at least one unit.");
+  const {data:existingUnits,error:unitsError}=await db.from("academic_units").select("id,unit_code,name").eq("course_id",courseId).eq("status","active").limit(1000);
+  if(unitsError)throw new ApiError(502,unitsError.message);
+  const normalize=(v:string)=>v.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]/g,"");
+  const {data:observation,error:observationError}=await db.from("academic_profile_observations").insert({firebase_uid:uid,contributor_role:role,university_id:universityId,faculty_id:facultyId,course_id:courseId,year_of_study:year,semester}).select("id").single();
+  if(observationError)throw new ApiError(502,observationError.message);
+  const unitResults=[];
+  for(const unit of units){
+   const codeKey=normalize(unit.unit_code),nameKey=normalize(unit.unit_name);
+   const match=(existingUnits||[]).find((x:any)=>normalize(x.unit_code||"")===codeKey||normalize(x.name||"")===nameKey);
+   let matchedId=match?.id||null,matchStatus=match?"matched":"needs_review",proposalId=null;
+   if(!match){
+    const {data:pending,error:pendingError}=await db.from("academic_directory_submissions").select("id,proposed_data").eq("course_id",courseId).eq("entity_type","unit").eq("status","pending_peer_review").limit(500);
+    if(pendingError)throw new ApiError(502,pendingError.message);
+    const duplicate=(pending||[]).find((x:any)=>normalize(x.proposed_data?.unit_code||"")===codeKey||normalize(x.proposed_data?.name||"")===nameKey);
+    if(duplicate)proposalId=duplicate.id;
+    else{
+     const {data:proposal,error:proposalError}=await db.from("academic_directory_submissions").insert({university_id:universityId,course_id:courseId,submitted_by:worker?.id||null,submitted_by_uid:uid,entity_type:"unit",operation:"create",proposed_data:{name:unit.unit_name,unit_code:unit.unit_code,course_id:courseId,year_of_study:year,semester},rationale:"Submitted through the academic profile by a "+role+". Check for equivalent unit codes or names before publishing; this record requires course-worker verification.",status:"pending_peer_review"}).select("id").single();
+     if(proposalError)throw new ApiError(502,proposalError.message);proposalId=proposal.id;
+    }
+   }
+   const {error:unitInsertError}=await db.from("academic_unit_observations").insert({observation_id:observation.id,unit_code:unit.unit_code,unit_name:unit.unit_name,matched_unit_id:matchedId,match_status:matchStatus});
+   if(unitInsertError)throw new ApiError(502,unitInsertError.message);
+   unitResults.push({unit_code:unit.unit_code,status:matchStatus,proposal_id:proposalId,matched_unit_id:matchedId});
+  }
+  return {observation_id:observation.id,contributor_role:role,units_received:units.length,matched:unitResults.filter(x=>x.status==="matched").length,proposed:unitResults.filter(x=>x.status==="needs_review").length,units:unitResults};
+ }
  const profile=await profileFor(uid);
  if(action==="directory.worker.apply"){
   await activeMembership(profile.id);
