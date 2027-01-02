@@ -148,7 +148,7 @@ async function handle(uid:string,action:string,p:any){
   if(!universityId||!courseId||!Number.isInteger(year)||year<1||year>12||!Number.isInteger(semester)||semester<1||semester>4||!incoming.length)throw new ApiError(400,"Choose your institution, course, year, semester and at least one unit.");
   const {data:course,error:courseError}=await db.from("academic_courses").select("id,university_id,faculty_id").eq("id",courseId).eq("status","active").maybeSingle();
   if(courseError)throw new ApiError(502,courseError.message);if(!course||course.university_id!==universityId)throw new ApiError(400,"The selected course does not belong to this institution.");
-  if(facultyId){const {data:faculty,error:facultyError}=await db.from("university_faculties").select("id,university_id").eq("id",facultyId).maybeSingle();if(facultyError)throw new ApiError(502,facultyError.message);if(!faculty||faculty.university_id!==universityId)throw new ApiError(400,"The selected faculty does not belong to this institution.");}
+  if(facultyId){const {data:faculty,error:facultyError}=await db.from("university_faculties").select("id,university_id").eq("id",facultyId).maybeSingle();if(facultyError)throw new ApiError(502,facultyError.message);if(!faculty||faculty.university_id!==universityId)throw new ApiError(400,"The selected faculty does not belong to this institution.");if(course.faculty_id&&course.faculty_id!==facultyId)throw new ApiError(400,"The selected faculty does not match the selected course.");}
   const {data:worker,error:workerError}=await db.from("worker_profiles").select("id").eq("firebase_uid",uid).maybeSingle();
   if(workerError)throw new ApiError(502,workerError.message);
   const role=worker?"worker":"student";
@@ -160,7 +160,7 @@ async function handle(uid:string,action:string,p:any){
   const {data:existingUnits,error:unitsError}=await db.from("academic_units").select("id,unit_code,name").eq("course_id",courseId).eq("status","active").limit(1000);
   if(unitsError)throw new ApiError(502,unitsError.message);
   const normalize=(v:string)=>v.toLowerCase().normalize("NFKD").replace(/\\p{M}/gu,"").replace(/[^a-z0-9]/g,"");
-  const {data:observation,error:observationError}=await db.from("academic_profile_observations").insert({firebase_uid:uid,contributor_role:role,university_id:universityId,faculty_id:facultyId,course_id:courseId,year_of_study:year,semester}).select("id").single();
+  const {data:observation,error:observationError}=await db.from("academic_profile_observations").insert({firebase_uid:uid,contributor_role:role,university_id:universityId,faculty_id:facultyId||course.faculty_id||null,course_id:courseId,year_of_study:year,semester}).select("id").single();
   if(observationError)throw new ApiError(502,observationError.message);
   const unitResults=[];
   for(const unit of units){
