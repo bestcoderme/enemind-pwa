@@ -159,7 +159,7 @@ async function handle(uid:string,action:string,p:any){
   if(!units.length)throw new ApiError(400,"Enter a unit code and unit name for at least one unit.");
   const {data:existingUnits,error:unitsError}=await db.from("academic_units").select("id,unit_code,name").eq("course_id",courseId).eq("status","active").limit(1000);
   if(unitsError)throw new ApiError(502,unitsError.message);
-  const normalize=(v:string)=>v.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]/g,"");
+  const normalize=(v:string)=>v.toLowerCase().normalize("NFKD").replace(/\\p{M}/gu,"").replace(/[^a-z0-9]/g,"");
   const {data:observation,error:observationError}=await db.from("academic_profile_observations").insert({firebase_uid:uid,contributor_role:role,university_id:universityId,faculty_id:facultyId,course_id:courseId,year_of_study:year,semester}).select("id").single();
   if(observationError)throw new ApiError(502,observationError.message);
   const unitResults=[];
