@@ -39,6 +39,7 @@ import { auth, googleProvider, authReady, firebaseConfigError } from "./firebase
 import { getProducts, getCategories } from "./services/productService";
 import CampusDashboard from "./components/CampusDashboard";
 import CompanyDashboard from "./components/CompanyDashboard";
+import AccountSetup from "./components/AccountSetup";
 import { paystackApi } from "./services/campusApi";
 import {
   WHATSAPP_NUMBER,
@@ -81,6 +82,8 @@ function App() {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [workerView, setWorkerView] = useState(false);
   const [companyView, setCompanyView] = useState(false);
+  const [accountSetupView, setAccountSetupView] = useState(false);
+  const [selectedAccountRoles, setSelectedAccountRoles] = useState([]);
   const [toast, setToast] = useState("");
 
   const [categories, setCategories] = useState([]);
@@ -624,8 +627,9 @@ function App() {
                 </span>
               </div>
 
-              <button className="account-button" onClick={() => { setCompanyView(false); setWorkerView(true); }}>Campus</button>
-              <button className="account-button" onClick={() => { setWorkerView(false); setCompanyView(true); }}>Company</button>
+              <button className="account-button" onClick={() => { setAccountSetupView(false); setCompanyView(false); setWorkerView(true); }}>Campus</button>
+              <button className="account-button" onClick={() => { setAccountSetupView(false); setWorkerView(false); setCompanyView(true); }}>Company</button>
+              <button className="account-button" onClick={() => { setWorkerView(false); setCompanyView(false); setAccountSetupView(true); }}>Account setup</button>
 
 <button
                 className="account-button"
@@ -676,7 +680,9 @@ function App() {
         </div>
       )}
 
-      {companyView ? (
+      {accountSetupView ? (
+        <AccountSetup user={user} initialRoles={selectedAccountRoles} onContinue={({ roles, organisationType }) => { setSelectedAccountRoles(roles); setAccountSetupView(false); setCompanyView(false); setWorkerView(true); showToast("Your role choices are selected. Role activation and profile saving are the next implementation step."); }} />
+      ) : companyView ? (
         <CompanyDashboard user={user} onExit={() => { setCompanyView(false); setWorkerView(true); }} />
       ) : workerView ? (
         <CampusDashboard user={user} />
