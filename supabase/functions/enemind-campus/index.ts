@@ -1,12 +1,12 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
-const URL = Deno.env.get("SUPABASE_URL") || "";
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const PROJECT = Deno.env.get("FIREBASE_PROJECT_ID") || "";
 let db: ReturnType<typeof createClient>;
 function initializeService() {
- if (!URL || !SERVICE || !PROJECT) throw new ApiError(503, "Campus service configuration is incomplete. Check Supabase function secrets.");
- db = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
+ if (!SUPABASE_URL || !SERVICE || !PROJECT) throw new ApiError(503, "Campus service configuration is incomplete. Check Supabase function secrets.");
+ db = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 const jwks = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-supabase-api-version, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "86400", "Vary": "Origin" };
@@ -159,29 +159,69 @@ async function handle(uid:string,action:string,p:any){
   if(!units.length)throw new ApiError(400,"Enter a unit code and unit name for at least one unit.");
   const {data:existingUnits,error:unitsError}=await db.from("academic_units").select("id,unit_code,name").eq("course_id",courseId).eq("status","active").limit(1000);
   if(unitsError)throw new ApiError(502,unitsError.message);
-  const normalize=(v:string)=>v.toLowerCase().normalize("NFKD").replace(/\\p{M}/gu,"").replace(/[^a-z0-9]/g,"");
+  const normalize=(v:string)=>v.toLowerCase().normalize("NFKD").replace(/\p{M}/gu,"").replace(/[^a-z0-9]/g,"");
+  const pendingResult=await db.from("academic_directory_submissions").select("id,proposed_data").eq("course_id",courseId).eq("entity_type","unit").eq("status","pending_peer_review").limit(500);
+  if(pendingResult.error)throw new ApiError(502,pendingResult.error.message);
+  const pending=pendingResult.data||[];
+  const exactMatches=new Map<number,{id:string;method:string;proposalId:string|null}>();
+  const unmatched:number[]=[];
+  units.forEach((unit,index)=>{
+   const codeKey=normalize(unit.unit_code),nameKey=normalize(unit.unit_name);
+   const byCode=(existingUnits||[]).find((x:any)=>normalize(x.unit_code||"")===codeKey);
+   const byName=(existingUnits||[]).find((x:any)=>normalize(x.name||"")===nameKey);
+   if(byCode)exactMatches.set(index,{id:byCode.id,method:"exact_code",proposalId:null});
+   else if(byName)exactMatches.set(index,{id:byName.id,method:"exact_name",proposalId:null});
+   else{
+    const duplicate=pending.find((x:any)=>normalize(x.proposed_data?.unit_code||"")===codeKey||normalize(x.proposed_data?.name||"")===nameKey);
+    if(duplicate)exactMatches.set(index,{id:"",method:"pending_duplicate",proposalId:duplicate.id});
+    else unmatched.push(index);
+   }
+  });
+  let llmMatches=new Map<number,{candidate_id:string;candidate_type:"existing"|"pending";confidence:number}>();
+  const openaiKey=Deno.env.get("OPENAI_API_KEY")||"";
+  const candidates=[
+   ...(existingUnits||[]).map((x:any)=>({id:x.id,type:"existing",code:x.unit_code||"",name:x.name||""})),
+   ...pending.map((x:any)=>({id:x.id,type:"pending",code:x.proposed_data?.unit_code||"",name:x.proposed_data?.name||""}))
+  ].slice(0,250);
+  if(openaiKey&&unmatched.length&&candidates.length){
+   try{
+    const response=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+openaiKey,"Content-Type":"application/json"},body:JSON.stringify({model:"gpt-4o-mini",temperature:0,response_format:{type:"json_object"},messages:[
+     {role:"system",content:"You are a conservative university academic catalogue deduplication assistant. Compare units only within the same university and course. A match must represent the same unit, not merely a related subject. Abbreviations, punctuation, spelling variations and expanded titles may be equivalent. Different unit codes are not automatically different, but use strong evidence. If uncertain, return no match. Return JSON only: {matches:[{input_index:number,candidate_id:string,candidate_type:'existing'|'pending',confidence:number,reason:string}]}. Only return confidence >= 0.92."},
+     {role:"user",content:JSON.stringify({university_id:universityId,course_id:courseId,incoming:unmatched.map(index=>({input_index:index,code:units[index].unit_code,name:units[index].unit_name})),candidates})}
+    ]})});
+    if(response.ok){
+     const body=await response.json();const content=body.choices?.[0]?.message?.content||"{}";const parsed=JSON.parse(content);
+     for(const item of Array.isArray(parsed.matches)?parsed.matches:[]){
+      const index=Number(item.input_index),confidence=Number(item.confidence);
+      if(unmatched.includes(index)&&confidence>=0.92&&candidates.some((c:any)=>c.id===item.candidate_id&&c.type===item.candidate_type)){
+       llmMatches.set(index,{candidate_id:item.candidate_id,candidate_type:item.candidate_type,confidence});
+      }
+     }
+    }else console.error("Academic LLM matching unavailable",response.status);
+   }catch(error){console.error("Academic LLM matching failed; continuing with safe exact matching",error);}
+  }
   const {data:observation,error:observationError}=await db.from("academic_profile_observations").insert({firebase_uid:uid,contributor_role:role,university_id:universityId,faculty_id:facultyId||course.faculty_id||null,course_id:courseId,year_of_study:year,semester}).select("id").single();
   if(observationError)throw new ApiError(502,observationError.message);
   const unitResults=[];
-  for(const unit of units){
-   const codeKey=normalize(unit.unit_code),nameKey=normalize(unit.unit_name);
-   const match=(existingUnits||[]).find((x:any)=>normalize(x.unit_code||"")===codeKey||normalize(x.name||"")===nameKey);
-   let matchedId=match?.id||null,matchStatus=match?"matched":"needs_review",proposalId=null;
-   if(!match){
-    const {data:pending,error:pendingError}=await db.from("academic_directory_submissions").select("id,proposed_data").eq("course_id",courseId).eq("entity_type","unit").eq("status","pending_peer_review").limit(500);
-    if(pendingError)throw new ApiError(502,pendingError.message);
-    const duplicate=(pending||[]).find((x:any)=>normalize(x.proposed_data?.unit_code||"")===codeKey||normalize(x.proposed_data?.name||"")===nameKey);
-    if(duplicate)proposalId=duplicate.id;
-    else{
-     const {data:proposal,error:proposalError}=await db.from("academic_directory_submissions").insert({university_id:universityId,course_id:courseId,submitted_by:worker?.id||null,submitted_by_uid:uid,entity_type:"unit",operation:"create",proposed_data:{name:unit.unit_name,unit_code:unit.unit_code,course_id:courseId,year_of_study:year,semester},rationale:"Submitted through the academic profile by a "+role+". Check for equivalent unit codes or names before publishing; this record requires course-worker verification.",status:"pending_peer_review"}).select("id").single();
-     if(proposalError)throw new ApiError(502,proposalError.message);proposalId=proposal.id;
-    }
+  for(let index=0;index<units.length;index++){
+   const unit=units[index];const exact=exactMatches.get(index);const semantic=llmMatches.get(index);
+   let matchedId=exact?.id||null,matchStatus=exact?.method==="exact_code"||exact?.method==="exact_name"?"matched":"needs_review";
+   let proposalId=exact?.proposalId||null;
+   let matchMethod=exact?.method||"new_proposal";
+   if(!exact&&semantic){
+    matchMethod=semantic.candidate_type==="existing"?"llm_semantic":"pending_duplicate";
+    if(semantic.candidate_type==="existing"){matchedId=semantic.candidate_id;matchStatus="matched";}
+    else proposalId=semantic.candidate_id;
    }
-   const {error:unitInsertError}=await db.from("academic_unit_observations").insert({observation_id:observation.id,unit_code:unit.unit_code,unit_name:unit.unit_name,matched_unit_id:matchedId,match_status:matchStatus});
+   if(!exact&&!semantic){
+    const {data:proposal,error:proposalError}=await db.from("academic_directory_submissions").insert({university_id:universityId,course_id:courseId,submitted_by:worker?.id||null,submitted_by_uid:uid,entity_type:"unit",operation:"create",proposed_data:{name:unit.unit_name,unit_code:unit.unit_code,course_id:courseId,year_of_study:year,semester},rationale:"Submitted through the academic profile by a "+role+". Check for equivalent unit codes or names before publishing; this record requires course-worker verification.",status:"pending_peer_review"}).select("id").single();
+    if(proposalError)throw new ApiError(502,proposalError.message);proposalId=proposal.id;matchMethod="new_proposal";
+   }
+   const {error:unitInsertError}=await db.from("academic_unit_observations").insert({observation_id:observation.id,unit_code:unit.unit_code,unit_name:unit.unit_name,matched_unit_id:matchedId,match_status:matchStatus,match_method:matchMethod});
    if(unitInsertError)throw new ApiError(502,unitInsertError.message);
-   unitResults.push({unit_code:unit.unit_code,status:matchStatus,proposal_id:proposalId,matched_unit_id:matchedId});
+   unitResults.push({unit_code:unit.unit_code,status:matchStatus,match_method:matchMethod,proposal_id:proposalId,matched_unit_id:matchedId});
   }
-  return {observation_id:observation.id,contributor_role:role,units_received:units.length,matched:unitResults.filter(x=>x.status==="matched").length,proposed:unitResults.filter(x=>x.status==="needs_review").length,units:unitResults};
+  return {observation_id:observation.id,contributor_role:role,units_received:units.length,matched:unitResults.filter(x=>x.status==="matched").length,proposed:unitResults.filter(x=>x.status==="needs_review").length,llm_enabled:Boolean(openaiKey),llm_matches:unitResults.filter(x=>x.match_method==="llm_semantic"||x.match_method==="pending_duplicate").length,units:unitResults};
  }
  const profile=await profileFor(uid);
  if(action==="directory.worker.apply"){
